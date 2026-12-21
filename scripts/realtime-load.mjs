@@ -20,6 +20,8 @@ const arrivals = new Map();
 const violations = [];
 const clients = [];
 const connected = new Set();
+const clientTransitions = Array.from({ length: clientCount }, () => []);
+const forcedDisconnects = [];
 let completeResolve;
 const complete = new Promise((resolve) => { completeResolve = resolve; });
 let measureFromSeq = Number.MAX_SAFE_INTEGER;
@@ -31,7 +33,10 @@ for (let id = 0; id < clientCount; id += 1) {
     url: websocketUrl,
     matchId,
     initialSeq,
-    onStatus(status) { if (status === "live") connected.add(id); else connected.delete(id); },
+    onStatus(status) {
+      clientTransitions[id].push({ status, at: performance.now() });
+      if (status === "live") connected.add(id); else connected.delete(id);
+    },
     onViolation(reason, ball) { violations.push(`client ${id}: ${reason} at ${ball.seq}`); },
     onBall(ball) {
       if (ball.seq <= measureFromSeq || ball.seq > targetSeq) return;
@@ -74,7 +79,9 @@ measureFromSeq = baselineSeq ?? initialSeq;
 targetSeq = measureFromSeq + ballsToObserve;
 expectedSeqs = Array.from({ length: ballsToObserve }, (_, index) => measureFromSeq + index + 1);
 const dropTimer = setInterval(() => {
-  const client = clients[Math.floor(Math.random() * clients.length)];
+  const id = Math.floor(Math.random() * clients.length);
+  const client = clients[id];
+  forcedDisconnects.push({ client: id, at: performance.now() });
   client.simulateDrop();
 }, 2_500);
 const deadline = setTimeout(() => completeResolve(), timeoutMs);
@@ -83,14 +90,23 @@ clearTimeout(deadline);
 clearInterval(dropTimer);
 clients.forEach((client) => client.close());
 
-const spans = expectedSeqs.map((seq) => {
+const perBall = expectedSeqs.map((seq) => {
   const times = [...(arrivals.get(seq)?.values() ?? [])];
   if (times.length !== clientCount) {
     violations.push(`ball ${seq} reached ${times.length}/${clientCount} clients`);
-    return Infinity;
+    return { seq, spanMs: Infinity, clientsSeen: times.length };
   }
-  return Math.max(...times) - Math.min(...times);
+  const clientsSeen = arrivals.get(seq);
+  const firstAt = Math.min(...times);
+  const lastAt = Math.max(...times);
+  const slowestClient = [...clientsSeen].find(([, at]) => at === lastAt)[0];
+  const interrupted = clientTransitions[slowestClient].some((transition) =>
+    transition.status !== "live" && transition.at >= firstAt && transition.at <= lastAt);
+  const forcedDropDuringFanout = forcedDisconnects.some((drop) => drop.client === slowestClient && drop.at >= firstAt && drop.at <= lastAt);
+  return { seq, spanMs: lastAt - firstAt, clientsSeen: times.length, slowestClient,
+    reason: interrupted || forcedDropDuringFanout ? "slowest client was reconnecting during fan-out" : "fan-out or client scheduling spread; no reconnect during this ball" };
 });
+const spans = perBall.map((ball) => ball.spanMs);
 if (spans.some((span) => span > maxFanoutMs)) violations.push(`ball fanout exceeded ${maxFanoutMs} ms`);
 if (violations.length > 0) {
   console.error(JSON.stringify({ result: "FAIL", clients: clientCount, target: websocketUrl, violations, spansMs: spans }, null, 2));
@@ -98,6 +114,7 @@ if (violations.length > 0) {
 } else {
   const sorted = [...spans].sort((a, b) => a - b);
   const percentile = (value) => sorted[Math.min(sorted.length - 1, Math.ceil(value * sorted.length) - 1)];
+  const slowestBalls = [...perBall].sort((a, b) => b.spanMs - a.spanMs).slice(0, Math.min(10, perBall.length));
   console.log(JSON.stringify({ result: "PASS", clients: clientCount, balls: ballsToObserve, target: websocketUrl,
-    latencyMs: { p50: percentile(0.5), p95: percentile(0.95), max: Math.max(...spans) } }, null, 2));
+    latencyMs: { p50: percentile(0.5), p95: percentile(0.95), max: Math.max(...spans) }, slowestBalls }, null, 2));
 }

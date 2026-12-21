@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time cricket match centre. The repository is being built in numbered phases from `SPEC.md`; Phase 2 is complete.
+Krikbuzz Live is a real-time cricket match centre. The repository is being built in numbered phases from `SPEC.md`; Phase 2 is complete and Phase 3 is underway.
 
 ## Architecture and current phase
 
@@ -11,9 +11,12 @@ flowchart LR
   Auth --> AuthDB[(PostgreSQL auth schema)]
   Gateway --> Match[Match service]
   Match --> MatchDB[(PostgreSQL match_data schema)]
+  Match --> Kafka[(Redpanda / Kafka)]
+  Kafka --> Realtime[Realtime service]
+  Realtime --> Redis[(Redis pub/sub)]
 ```
 
-Phase 2 adds the match service, isolated PostgreSQL schema and role, persisted demo match, balls history API, and scheduled simulator. Each delivery and score snapshot is persisted in one transaction. The simulator uses a PostgreSQL advisory lock and persists progress across restarts. Phase 3 adds a transactional match outbox and ordered Kafka publication. A relay locks the earliest unsent event for a match, waits for Kafka acknowledgement, and only then marks the row sent. Kafka events have a stable `eventId` (`matchId:seq`) so downstream consumers can safely handle at-least-once delivery.
+Phase 2 adds the match service, isolated PostgreSQL schema and role, persisted demo match, balls history API, and scheduled simulator. Each delivery and score snapshot is persisted in one transaction. The simulator uses a PostgreSQL advisory lock and persists progress across restarts. Phase 3 adds a transactional match outbox and ordered Kafka publication. A relay locks the earliest unsent event for a match, waits for Kafka acknowledgement, and only then marks the row sent. Kafka events have a stable `eventId` (`matchId:seq`) for downstream idempotency. The realtime service configures three blocking retries, directs invalid events straight to `match.events.v1.DLT`, exposes a dead letter counter, and has an admin-only internal replay endpoint. A Kafka integration test verifies the retry count, DLT headers, metric, and replay path. The live WebSocket and Redis fan-out are the next Phase 3 step.
 
 ## Run locally
 
@@ -104,10 +107,13 @@ The following choices resolve the ambiguities identified in the Phase 0 plan:
 - [x] Phase 0 plan approved; decisions recorded above.
 - [x] Phase 1 skeleton implemented.
 - [x] Phase 2 match persistence, balls API, simulator and scorecard replay checks.
-- [ ] Phases 3-9 pending approval and completion.
+- [ ] Phase 3 in progress; see [PHASE3.md](PHASE3.md) for the approved checklist and plan.
+- [ ] Phases 4-9 pending approval and completion.
 
 Phase 1 verification on 2026-12-21: `mvn -B verify` passed on the installed JDK 25 while compiling with `--release 21`. Auth contract tests: 2 passed; gateway health test: 1 passed. `docker-compose config -q` passed. The live gateway-to-auth smoke test could not run because the Docker Desktop engine pipe was unavailable in this environment. Run `docker-compose up --build` on a host with Docker running to verify the full Compose path.
 
 
 Phase 2 verification on 2026-12-21: `mvn verify` passed on the installed JDK 25 with Java 21 release compilation. Match tests cover wickets, innings/cycle transitions, monotonically increasing sequence, role restricted simulator controls, exclusive simulator lock acquisition, and scorecard rebuild grouped across innings and cycles.
+
+Phase 3 step 1 tests: match module `mvn -pl match-service -am test` passed, including ordered relay, ack-before-sent, crash-window retry identity, and concurrent relay exclusion. Phase 3 step 2 tests: realtime module `mvn -pl realtime-service -am test` passed, including direct DLT routing, three retries for a transient failure, DLT headers, metric increment, admin-only replay, and replaying a selected DLT offset.
 

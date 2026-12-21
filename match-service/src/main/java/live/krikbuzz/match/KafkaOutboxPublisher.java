@@ -34,4 +34,7 @@ class MatchKafkaTopics {
     @Bean NewTopic matchEventsTopic(@Value("${match.events.topic:match.events.v1}") String topic) {
         return new NewTopic(topic, 3, (short) 1);
     }
+    @Bean NewTopic matchEventsDltTopic(@Value("${match.events.topic:match.events.v1}") String topic) {
+        return new NewTopic(topic + ".DLT", 3, (short) 1);
+    }
 }

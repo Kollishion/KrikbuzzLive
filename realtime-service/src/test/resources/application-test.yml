@@ -1,0 +1,10 @@
+spring:
+  kafka:
+    bootstrap-servers: localhost:19092
+    admin:
+      auto-create: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://localhost/unused

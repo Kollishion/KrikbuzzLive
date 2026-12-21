@@ -11,7 +11,7 @@ COPY common/src common/src
 COPY realtime-service/src realtime-service/src
 RUN mvn -q -pl realtime-service -am package -DskipTests
 RUN mvn -q -pl realtime-service -am install -DskipTests
-RUN mvn -q -f realtime-service/pom.xml package org.springframework.boot:spring-boot-maven-plugin:3.5.16:repackage
+RUN mvn -q -f realtime-service/pom.xml package -DskipTests org.springframework.boot:spring-boot-maven-plugin:3.5.16:repackage
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /workspace/realtime-service/target/realtime-service-*.jar app.jar

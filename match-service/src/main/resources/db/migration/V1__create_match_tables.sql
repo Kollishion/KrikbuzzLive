@@ -9,7 +9,10 @@ CREATE TABLE match_state (
   wickets INTEGER NOT NULL DEFAULT 0,
   legal_balls INTEGER NOT NULL DEFAULT 0,
   target INTEGER,
-  completed BOOLEAN NOT NULL DEFAULT FALSE
+  completed BOOLEAN NOT NULL DEFAULT FALSE,
+  simulator_paused BOOLEAN NOT NULL DEFAULT FALSE,
+  striker VARCHAR(100) NOT NULL DEFAULT 'A. Sharma',
+  non_striker VARCHAR(100) NOT NULL DEFAULT 'R. Khan'
 );
 CREATE TABLE balls (
   match_id VARCHAR(80) NOT NULL REFERENCES match_state(match_id),

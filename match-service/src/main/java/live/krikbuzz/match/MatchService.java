@@ -11,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class MatchService {
+    private static final List<String> BATTERS = List.of("A. Sharma", "R. Khan", "V. Patel", "S. Das", "M. Ali", "K. Rao", "T. Singh", "P. Nair", "D. Roy", "J. Shah", "L. Kumar");
+    private static final List<String> BOWLERS = List.of("S. Iyer", "N. Verma", "A. Khan", "R. Singh", "M. Joshi");
     private final JdbcTemplate jdbc;
     public MatchService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
@@ -28,39 +30,87 @@ public class MatchService {
     private boolean exists(String id) { return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM match_state WHERE match_id=?)", Boolean.class, id)); }
 
     @Transactional
-    public Ball deliver() {
+    public Ball deliver() { return deliver(false); }
+
+    @Transactional
+    public Ball deliver(boolean manual) {
         var state = jdbc.queryForMap("SELECT * FROM match_state WHERE match_id='demo' FOR UPDATE");
-        if ((Boolean) state.get("completed")) return null;
+        if ((Boolean) state.get("completed") || (!manual && (Boolean) state.get("simulator_paused"))) return null;
         long seq = ((Number) state.get("last_seq")).longValue() + 1;
         int legalBalls = ((Number) state.get("legal_balls")).intValue();
         int over = legalBalls / 6 + 1;
-        int ball = legalBalls % 6 + 1;
+        int ballNumber = jdbc.queryForObject("SELECT COUNT(*) + 1 FROM balls WHERE match_id='demo' AND cycle=? AND innings=? AND over_number=?", Integer.class,
+                ((Number) state.get("cycle")).intValue(), ((Number) state.get("innings")).intValue(), over);
         int innings = ((Number) state.get("innings")).intValue();
         int cycle = ((Number) state.get("cycle")).intValue();
-        String striker = (legalBalls % 2 == 0) ? "A. Sharma" : "R. Khan";
-        String nonStriker = (legalBalls % 2 == 0) ? "R. Khan" : "A. Sharma";
-        int runs = (int) (seq % 7);
-        String extraType = "none";
-        int extraRuns = 0;
-        boolean legal = true;
-        if (seq % 13 == 0) { extraType = "wide"; extraRuns = 1; runs = 0; legal = false; }
+        String striker = (String) state.get("striker");
+        String nonStriker = (String) state.get("non_striker");
+        String bowler = BOWLERS.get((over - 1) % BOWLERS.size());
+        Delivery delivery = generatedDelivery(seq, striker);
+        int runs = delivery.runsOffBat();
+        String extraType = delivery.extraType();
+        int extraRuns = delivery.extraRuns();
+        boolean legal = delivery.legal();
         int total = runs + extraRuns;
+        int strikeRuns = switch (extraType) {
+            case "wide" -> Math.max(0, extraRuns - 1);
+            case "no_ball" -> runs + Math.max(0, extraRuns - 1);
+            case "bye", "leg_bye" -> extraRuns;
+            default -> runs;
+        };
         int nextRuns = ((Number) state.get("runs")).intValue() + total;
-        int nextWickets = ((Number) state.get("wickets")).intValue();
+        int nextWickets = ((Number) state.get("wickets")).intValue() + (delivery.wicket() == null ? 0 : 1);
         int nextLegal = legalBalls + (legal ? 1 : 0);
-        Integer target = (Integer) state.get("target");
-        boolean done = nextWickets >= 10 || nextLegal >= 120 || (innings == 2 && target != null && nextRuns >= target);
-        Ball value = new Ball("ball", "demo", cycle, seq, innings, over, ball, legal, striker, nonStriker,
-                "S. Iyer", runs, new Ball.Extras(extraType, extraRuns), total, null,
+        Integer target = state.get("target") == null ? null : ((Number) state.get("target")).intValue();
+        boolean inningsOver = nextWickets >= 10 || nextLegal >= 120 || (innings == 2 && target != null && nextRuns >= target);
+        Ball value = new Ball("ball", "demo", cycle, seq, innings, over, ballNumber, legal, striker, nonStriker, bowler, runs,
+                new Ball.Extras(extraType, extraRuns), total, delivery.wicket(),
                 new Ball.Score(nextRuns, nextWickets, nextLegal / 6 + "." + nextLegal % 6,
                         nextLegal == 0 ? 0d : nextRuns * 6d / nextLegal, target), Instant.now());
-        jdbc.update("INSERT INTO balls(match_id,seq,cycle,innings,over_number,ball_number,legal,striker,non_striker,bowler,runs_off_bat,extra_type,extra_runs,total_runs,score_runs,score_wickets,score_overs,run_rate,target,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                "demo", seq, cycle, innings, over, ball, legal, striker, nonStriker, "S. Iyer", runs, extraType, extraRuns, total,
-                nextRuns, nextWickets, value.score().overs(), value.score().runRate(), target, value.createdAt());
-        jdbc.update("UPDATE match_state SET last_seq=?, runs=?, wickets=?, legal_balls=?, completed=? WHERE match_id='demo'",
-                seq, nextRuns, nextWickets, nextLegal, done);
+        jdbc.update("INSERT INTO balls(match_id,seq,cycle,innings,over_number,ball_number,legal,striker,non_striker,bowler,runs_off_bat,extra_type,extra_runs,total_runs,wicket_kind,player_out,fielder,score_runs,score_wickets,score_overs,run_rate,target,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "demo", seq, cycle, innings, over, ballNumber, legal, striker, nonStriker, bowler, runs, extraType, extraRuns, total,
+                delivery.wicket() == null ? null : delivery.wicket().kind(), delivery.wicket() == null ? null : delivery.wicket().playerOut(),
+                delivery.wicket() == null ? null : delivery.wicket().fielder(), nextRuns, nextWickets, value.score().overs(), value.score().runRate(), target, value.createdAt());
+        advanceState(state, innings, cycle, nextRuns, nextWickets, nextLegal, inningsOver, strikeRuns, legal, delivery.wicket() != null, seq);
         return value;
     }
+
+    private void advanceState(Map<String, Object> state, int innings, int cycle, int nextRuns, int nextWickets, int nextLegal,
+                              boolean inningsOver, int strikeRuns, boolean legal, boolean wicket, long seq) {
+        String striker = (String) state.get("striker"), nonStriker = (String) state.get("non_striker");
+        if ((strikeRuns & 1) == 1) { String swap = striker; striker = nonStriker; nonStriker = swap; }
+        if (legal && nextLegal % 6 == 0) { String swap = striker; striker = nonStriker; nonStriker = swap; }
+        int nextInnings = innings, nextCycle = cycle;
+        Integer target = state.get("target") == null ? null : ((Number) state.get("target")).intValue();
+        boolean completed = false;
+        if (inningsOver && innings == 1) {
+            nextInnings = 2;
+            target = nextRuns + 1;
+            nextRuns = 0; nextWickets = 0; nextLegal = 0;
+            striker = "A. Sharma"; nonStriker = "R. Khan";
+        } else if (inningsOver) {
+            nextCycle = cycle + 1;
+            nextInnings = 1;
+            target = null;
+            nextRuns = 0; nextWickets = 0; nextLegal = 0;
+            striker = "A. Sharma"; nonStriker = "R. Khan";
+        } else if (wicket) {
+            striker = BATTERS.get(Math.min(nextWickets + 1, BATTERS.size() - 1));
+        }
+        jdbc.update("UPDATE match_state SET last_seq=?, cycle=?, innings=?, runs=?, wickets=?, legal_balls=?, target=?, completed=?, striker=?, non_striker=? WHERE match_id='demo'",
+                seq, nextCycle, nextInnings, nextRuns, nextWickets, nextLegal, target, completed, striker, nonStriker);
+    }
+
+    private Delivery generatedDelivery(long seq, String striker) {
+        if (seq % 13 == 0) return new Delivery(0, "wide", 1, false, null);
+        if (seq % 17 == 0) return new Delivery(0, "no_ball", 1, false, new Ball.Wicket("run_out", striker, "S. Iyer"));
+        int[] outcomes = {0, 1, 0, 2, 1, 4, 0, 1, 6, 0, 2};
+        int batterRuns = outcomes[(int) ((seq - 1) % outcomes.length)];
+        Ball.Wicket wicket = seq % 11 == 0 ? new Ball.Wicket("bowled", striker, null) : null;
+        if (seq % 19 == 0) return new Delivery(0, "bye", 1, true, wicket);
+        return new Delivery(batterRuns, "none", 0, true, wicket);
+    }
+    private record Delivery(int runsOffBat, String extraType, int extraRuns, boolean legal, Ball.Wicket wicket) {}
 
     private Ball mapBall(ResultSet rs, int row) throws SQLException {
         int targetValue = rs.getInt("target"); Integer target = rs.wasNull() ? null : targetValue;
@@ -73,5 +123,6 @@ public class MatchService {
                 new Ball.Score(rs.getInt("score_runs"), rs.getInt("score_wickets"), rs.getString("score_overs"), rs.getDouble("run_rate"), target),
                 rs.getTimestamp("created_at").toInstant());
     }
+    public void setPaused(boolean paused) { jdbc.update("UPDATE match_state SET simulator_paused=? WHERE match_id='demo'", paused); }
     public static class MatchNotFoundException extends RuntimeException {}
 }

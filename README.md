@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time cricket match centre. The repository is being built in numbered phases from `SPEC.md`; this commit completes the Phase 1 skeleton only.
+Krikbuzz Live is a real-time cricket match centre. The repository is being built in numbered phases from `SPEC.md`; Phase 2 is complete.
 
 ## Architecture and current phase
 
@@ -9,9 +9,11 @@ flowchart LR
   Browser --> Gateway
   Gateway --> Auth[Auth service]
   Auth --> AuthDB[(PostgreSQL auth schema)]
+  Gateway --> Match[Match service]
+  Match --> MatchDB[(PostgreSQL match_data schema)]
 ```
 
-Phase 2 includes the Phase 1 foundation plus the match service, its isolated PostgreSQL schema and role, a persisted demo match, the balls history API, and a scheduled delivery simulator. The match service persists each delivery and score snapshot in one transaction. `Scorecard.rebuild` recomputes runs, wickets, and legal balls from persisted deliveries and is tested against the stored state. Gateway routes `/api/matches/**` to the match service.
+Phase 2 adds the match service, isolated PostgreSQL schema and role, persisted demo match, balls history API, and a scheduled simulator. Each delivery and score snapshot is persisted in one transaction. Rebuild logic groups stored balls by cycle and innings. The simulator uses a PostgreSQL advisory lock, persists progress across restarts, and keeps sequence numbers increasing across match cycles. `POST /api/matches/demo/simulate` accepts `START`, `PAUSE`, or `NEXT_BALL` and requires an admin JWT.
 
 ## Run locally
 
@@ -41,6 +43,14 @@ curl -X POST http://localhost:8080/api/auth/login \
 ```
 
 Both return `{"token":"...","user":{"id":"...","email":"...","name":"...","role":"fan"}}`. Signup ignores any role supplied by the caller. The current local setup generates an in-memory RSA signing key when auth starts and serves its public JWK to the gateway. Restarting auth invalidates tokens; production deployment must provide stable protected signing-key configuration before Phase 8.
+
+Admin simulator control example (use a token whose user role is `admin`):
+
+```sh
+curl -X POST http://localhost:8080/api/matches/demo/simulate \
+  -H 'Authorization: Bearer <admin-token>' -H 'Content-Type: application/json' \
+  -d '{"action":"NEXT_BALL"}'
+```
 
 To seed the optional admin account, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` (and optionally `ADMIN_NAME`) before starting Compose. The seed only creates the account when that normalized email is absent.
 
@@ -99,5 +109,5 @@ The following choices resolve the ambiguities identified in the Phase 0 plan:
 Phase 1 verification on 2026-12-21: `mvn -B verify` passed on the installed JDK 25 while compiling with `--release 21`. Auth contract tests: 2 passed; gateway health test: 1 passed. `docker-compose config -q` passed. The live gateway-to-auth smoke test could not run because the Docker Desktop engine pipe was unavailable in this environment. Run `docker-compose up --build` on a host with Docker running to verify the full Compose path.
 
 
-Phase 2 verification on 2026-12-21: `mvn verify` passed on the installed JDK 25 with Java 21 release compilation. Match tests: 3 passed, including a database-backed comparison of replayed deliveries with the persisted scorecard.
+Phase 2 verification on 2026-12-21: `mvn verify` passed on the installed JDK 25 with Java 21 release compilation. Match tests cover wickets, innings/cycle transitions, monotonically increasing sequence, role restricted simulator controls, exclusive simulator lock acquisition, and scorecard rebuild grouped across innings and cycles.
 

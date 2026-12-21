@@ -50,6 +50,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/krikbuzz?currentSchema=match_data
       DB_USERNAME: krikbuzz_match
       DB_PASSWORD: ${MATCH_DB_PASSWORD:-local_match_password}
+      JWT_JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
       SIMULATOR_ENABLED: ${SIMULATOR_ENABLED:-true}
       SIMULATOR_INTERVAL_MS: ${SIMULATOR_INTERVAL_MS:-2000}
     depends_on:

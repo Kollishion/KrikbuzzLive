@@ -6,3 +6,6 @@ target/
 node_modules/
 dist/
 .idea/
+.classpath
+.project
+.settings/

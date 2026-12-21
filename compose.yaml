@@ -62,13 +62,14 @@ services:
     environment:
       AUTH_SERVICE_URL: http://auth-service:8081
       MATCH_SERVICE_URL: http://match-service:8082
-      SERVER_PORT: 8083
+      REALTIME_SERVICE_URL: ws://realtime-service:8083
       JWT_JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
     ports:
       - "${GATEWAY_PORT:-8080}:8080"
     depends_on:
       - auth-service
       - match-service
+      - realtime-service
   match-service:
     build:
       context: .
@@ -96,6 +97,7 @@ services:
       MATCH_EVENTS_TOPIC: match.events.v1
       SPRING_DATA_REDIS_HOST: redis
       MATCH_SERVICE_URL: http://match-service:8082
+      SERVER_PORT: 8083
     depends_on:
       redpanda:
         condition: service_healthy
@@ -112,6 +114,7 @@ services:
       JWT_JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
       MATCH_EVENTS_TOPIC: match.events.v1
       SPRING_DATA_REDIS_HOST: redis
+      MATCH_SERVICE_URL: http://match-service:8082
       SERVER_PORT: 8083
     depends_on:
       redpanda:

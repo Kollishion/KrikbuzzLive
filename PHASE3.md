@@ -20,7 +20,7 @@ Phase 3 covers the outbox, Kafka, dead letter handling, the WebSocket hub, and r
 1. [x] Add the match outbox and ordered Kafka event publishing. Verify per-match single-relay ordering, Kafka-ack-before-sent behavior, and the publish-then-crash duplicate case.
 2. [x] Add DLT routing, retry policy, replay command, and dead letter metric.
 3. [x] Build the Kafka-to-Redis fan-out and two-instance WebSocket hub.
-4. Implement reconnect and gap recovery, bounded per-client writes, heartbeats, and client reconnect behavior.
+4. [x] Implement reconnect and gap recovery, bounded per-client writes, heartbeats, and client reconnect behavior.
 5. Add the 50-client script and integration tests for outbox delivery, DLT routing, and reconnect replay during live traffic.
 6. Add Nginx routing for two realtime instances and record setup and test results in the README.
 7. Run the Phase 3 checklist and load script, report results and anything incomplete, then stop for approval.

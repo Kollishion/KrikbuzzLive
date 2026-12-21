@@ -5,12 +5,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnProperty(name = "realtime.kafka.consumer.enabled", havingValue = "true", matchIfMissing = true)
 public class MatchEventConsumer {
+    private static final DefaultRedisScript<Long> DEDUPLICATE_AND_PUBLISH = new DefaultRedisScript<>(
+            "if redis.call('SET', KEYS[1], '1', 'NX') then return redis.call('PUBLISH', ARGV[1], ARGV[2]) end return -1", Long.class);
     private final StringRedisTemplate redis;
     private final ObjectMapper mapper;
     private final String topic;
@@ -39,9 +42,7 @@ public class MatchEventConsumer {
                 throw new InvalidMatchEventException("Ball payload does not match its event envelope");
             }
         }
-        if (!redis.opsForValue().setIfAbsent("realtime:processed:" + matchId + ":" + eventId, "1")) {
-            return;
-        }
-        redis.convertAndSend("match:" + matchId, mapper.writeValueAsString(payload));
+        redis.execute(DEDUPLICATE_AND_PUBLISH, java.util.List.of("realtime:processed:" + matchId + ":" + eventId),
+                "match:" + matchId, mapper.writeValueAsString(payload));
     }
 }

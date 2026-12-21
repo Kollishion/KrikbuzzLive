@@ -14,6 +14,7 @@ public class GatewaySecurity {
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers("/api/health", "/api/auth/signup", "/api/auth/login").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/matches/**").permitAll()
+                        .pathMatchers("/ws", "/ws/**").permitAll()
                         .pathMatchers("/.well-known/jwks.json", "/actuator/health").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults())).build();

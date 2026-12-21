@@ -5,6 +5,9 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import live.krikbuzz.common.MatchEvent;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,7 +17,8 @@ public class MatchService {
     private static final List<String> BATTERS = List.of("A. Sharma", "R. Khan", "V. Patel", "S. Das", "M. Ali", "K. Rao", "T. Singh", "P. Nair", "D. Roy", "J. Shah", "L. Kumar");
     private static final List<String> BOWLERS = List.of("S. Iyer", "N. Verma", "A. Khan", "R. Singh", "M. Joshi");
     private final JdbcTemplate jdbc;
-    public MatchService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final ObjectMapper objectMapper;
+    public MatchService(JdbcTemplate jdbc, ObjectMapper objectMapper) { this.jdbc = jdbc; this.objectMapper = objectMapper; }
 
     public List<Map<String, Object>> matches() {
         return jdbc.query("SELECT match_id, home_team, away_team, runs, wickets, legal_balls, innings, cycle, completed FROM match_state ORDER BY match_id",
@@ -71,6 +75,13 @@ public class MatchService {
                 "demo", seq, cycle, innings, over, ballNumber, legal, striker, nonStriker, bowler, runs, extraType, extraRuns, total,
                 delivery.wicket() == null ? null : delivery.wicket().kind(), delivery.wicket() == null ? null : delivery.wicket().playerOut(),
                 delivery.wicket() == null ? null : delivery.wicket().fielder(), nextRuns, nextWickets, value.score().overs(), value.score().runRate(), target, value.createdAt());
+        MatchEvent event = new MatchEvent("demo:" + seq, "demo", "ball", seq, objectMapper.valueToTree(value));
+        try {
+            jdbc.update("INSERT INTO match_outbox(match_id,seq,event_id,event_kind,payload,created_at) VALUES(?,?,?,?,?,?)",
+                    event.matchId(), event.seq(), event.eventId(), event.kind(), objectMapper.writeValueAsString(event), value.createdAt());
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not serialize persisted match event", e);
+        }
         advanceState(state, innings, cycle, nextRuns, nextWickets, nextLegal, inningsOver, strikeRuns, legal, delivery.wicket() != null, seq);
         return value;
     }

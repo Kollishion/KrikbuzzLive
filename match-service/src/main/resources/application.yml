@@ -3,6 +3,8 @@ server:
 spring:
   application:
     name: match-service
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:19092}
   datasource:
     url: ${DB_URL:jdbc:h2:mem:match;MODE=PostgreSQL;DB_CLOSE_DELAY=-1}
     username: ${DB_USERNAME:sa}
@@ -22,3 +24,6 @@ spring:
 simulator:
   enabled: ${SIMULATOR_ENABLED:false}
   interval-ms: ${SIMULATOR_INTERVAL_MS:2000}
+outbox:
+  relay:
+    enabled: ${OUTBOX_RELAY_ENABLED:true}

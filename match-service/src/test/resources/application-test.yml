@@ -8,3 +8,6 @@ spring:
     default-schema: PUBLIC
 simulator:
   enabled: false
+outbox:
+  relay:
+    enabled: false

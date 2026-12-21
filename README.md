@@ -13,7 +13,7 @@ flowchart LR
   Match --> MatchDB[(PostgreSQL match_data schema)]
 ```
 
-Phase 2 adds the match service, isolated PostgreSQL schema and role, persisted demo match, balls history API, and a scheduled simulator. Each delivery and score snapshot is persisted in one transaction. Rebuild logic groups stored balls by cycle and innings. The simulator uses a PostgreSQL advisory lock, persists progress across restarts, and keeps sequence numbers increasing across match cycles. `POST /api/matches/demo/simulate` accepts `START`, `PAUSE`, or `NEXT_BALL` and requires an admin JWT.
+Phase 2 adds the match service, isolated PostgreSQL schema and role, persisted demo match, balls history API, and scheduled simulator. Each delivery and score snapshot is persisted in one transaction. The simulator uses a PostgreSQL advisory lock and persists progress across restarts. Phase 3 adds a transactional match outbox and ordered Kafka publication. A relay locks the earliest unsent event for a match, waits for Kafka acknowledgement, and only then marks the row sent. Kafka events have a stable `eventId` (`matchId:seq`) so downstream consumers can safely handle at-least-once delivery.
 
 ## Run locally
 

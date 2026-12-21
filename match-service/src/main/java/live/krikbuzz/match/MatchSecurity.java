@@ -5,7 +5,6 @@ import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
-import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -35,12 +34,16 @@ public class MatchSecurity {
     }
 
     @Bean
-    Converter<Jwt, ? extends AbstractAuthenticationToken> roleConverter() {
-        return jwt -> {
+    Converter<Jwt, JwtAuthenticationToken> roleConverter() {
+        return new RolesConverter();
+    }
+
+    private static final class RolesConverter implements Converter<Jwt, JwtAuthenticationToken> {
+        @Override public JwtAuthenticationToken convert(Jwt jwt) {
             List<String> roles = jwt.getClaimAsStringList("roles");
             Collection<SimpleGrantedAuthority> authorities = roles == null ? List.of() : roles.stream()
                     .map(role -> new SimpleGrantedAuthority("ROLE_" + role.toUpperCase(java.util.Locale.ROOT))).toList();
             return new JwtAuthenticationToken(jwt, authorities);
-        };
+        }
     }
 }

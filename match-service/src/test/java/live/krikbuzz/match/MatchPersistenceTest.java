@@ -14,6 +14,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.reset;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import java.util.ArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import live.krikbuzz.common.MatchEvent;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -22,8 +31,12 @@ class MatchPersistenceTest {
     @Autowired MatchService matches;
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
+    @Autowired OutboxRelay relay;
+    @MockitoBean OutboxPublisher publisher;
 
     @BeforeEach void resetDemo() {
+        reset(publisher);
+        jdbc.update("DELETE FROM match_outbox");
         jdbc.update("DELETE FROM balls");
         jdbc.update("UPDATE match_state SET last_seq=0, cycle=1, innings=1, runs=0, wickets=0, legal_balls=0, target=NULL, completed=FALSE, simulator_paused=FALSE, striker='A. Sharma', non_striker='R. Khan' WHERE match_id='demo'");
     }
@@ -39,6 +52,57 @@ class MatchPersistenceTest {
         assertThat(rebuilt.runs()).isEqualTo(((Number) persisted.get("runs")).intValue());
         assertThat(rebuilt.wickets()).isEqualTo(((Number) persisted.get("wickets")).intValue());
         assertThat(rebuilt.legalBalls()).isEqualTo(((Number) persisted.get("legal_balls")).intValue());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM match_outbox", Integer.class)).isEqualTo(2);
+    }
+
+    @Test void outboxPublishesEachMatchInSequenceOrderAndMarksOnlyAcknowledgedRowsSent() {
+        matches.deliver();
+        matches.deliver();
+        List<MatchEvent> published = new ArrayList<>();
+        doAnswer(call -> { published.add(call.getArgument(1)); return null; }).when(publisher).publish(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
+        assertThat(relay.publishNext()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM match_outbox WHERE sent_at IS NOT NULL", Integer.class)).isEqualTo(1);
+        assertThat(relay.publishNext()).isTrue();
+        assertThat(published).extracting(MatchEvent::seq).containsExactly(1L, 2L);
+    }
+
+    @Test void crashAfterKafkaPublishRetriesSameIdempotencyKeyWithoutMarkingEarly() {
+        matches.deliver();
+        List<MatchEvent> published = new ArrayList<>();
+        doAnswer(call -> {
+            published.add(call.getArgument(1));
+            if (published.size() == 1) throw new IllegalStateException("simulated relay crash after Kafka ack");
+            return null;
+        }).when(publisher).publish(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
+        assertThatThrownBy(() -> relay.publishNext()).isInstanceOf(IllegalStateException.class);
+        assertThat(jdbc.queryForObject("SELECT sent_at FROM match_outbox WHERE match_id='demo' AND seq=1", java.time.OffsetDateTime.class)).isNull();
+        assertThat(relay.publishNext()).isTrue();
+        assertThat(published).hasSize(2);
+        assertThat(published.get(0).eventId()).isEqualTo(published.get(1).eventId());
+        assertThat(published.get(0).seq()).isEqualTo(published.get(1).seq());
+        assertThat(jdbc.queryForObject("SELECT sent_at IS NOT NULL FROM match_outbox WHERE match_id='demo' AND seq=1", Boolean.class)).isTrue();
+    }
+
+    @Test void concurrentRelaysCannotPublishTwoEventsForOneMatchAtOnce() throws Exception {
+        matches.deliver();
+        matches.deliver();
+        CountDownLatch firstPublishStarted = new CountDownLatch(1);
+        CountDownLatch allowFirstPublishToFinish = new CountDownLatch(1);
+        doAnswer(call -> {
+            firstPublishStarted.countDown();
+            if (!allowFirstPublishToFinish.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("test publish timed out");
+            return null;
+        }).when(publisher).publish(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var first = executor.submit(relay::publishNext);
+            assertThat(firstPublishStarted.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(relay.publishNext()).isFalse();
+            allowFirstPublishToFinish.countDown();
+            assertThat(first.get(5, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            allowFirstPublishToFinish.countDown();
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM match_outbox WHERE sent_at IS NOT NULL", Integer.class)).isEqualTo(1);
     }
 
     @Test void aWicketIsStoredAndCountedInTheScorecard() {

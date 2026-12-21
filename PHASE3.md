@@ -32,3 +32,22 @@ Phase 3 covers the outbox, Kafka, dead letter handling, the WebSocket hub, and r
 - `node scripts/realtime-load.mjs` passed with 50 clients, 10 balls, and random client disconnects. The script checked complete fan-out within one second and rejected gaps, duplicates, and out-of-order balls.
 - Measured fan-out latency: p50 25.8 ms, p95 622.4 ms, maximum 622.4 ms.
 - Client unit tests passed: `node --test scripts/realtime-client.test.mjs` (2 tests).
+
+### Extended 100-ball run
+
+Ran `BALLS=100 TIMEOUT_MS=360000 node scripts/realtime-load.mjs` with 50 clients and random disconnects. It passed with no gaps, duplicates, or out-of-order deliveries. Fan-out latency was p50 28.7 ms, p95 560.7 ms, maximum 620.7 ms.
+
+| Ball seq | Fan-out span | Slowest client | Observation |
+| ---: | ---: | ---: | --- |
+| 922 | 620.7 ms | 20 | No reconnect during the event; client scheduling/fan-out spread |
+| 842 | 588.6 ms | 33 | No reconnect during the event; client scheduling/fan-out spread |
+| 872 | 586.1 ms | 8 | No reconnect during the event; client scheduling/fan-out spread |
+| 902 | 568.0 ms | 34 | No reconnect during the event; client scheduling/fan-out spread |
+| 857 | 566.9 ms | 14 | No reconnect during the event; client scheduling/fan-out spread |
+| 877 | 560.7 ms | 5 | No reconnect during the event; client scheduling/fan-out spread |
+| 862 | 555.6 ms | 28 | No reconnect during the event; client scheduling/fan-out spread |
+| 917 | 553.2 ms | 5 | No reconnect during the event; client scheduling/fan-out spread |
+| 897 | 553.1 ms | 49 | No reconnect during the event; client scheduling/fan-out spread |
+| 847 | 552.9 ms | 41 | No reconnect during the event; client scheduling/fan-out spread |
+
+The load client records each recipient's arrival time and whether its slowest recipient was reconnecting during that ball. None of these ten spans overlapped a reconnect, so the run does not attribute them to a disconnect; they reflect delivery plus per-client runtime scheduling spread under the local 50-socket workload.

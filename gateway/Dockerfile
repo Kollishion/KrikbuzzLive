@@ -3,6 +3,8 @@ WORKDIR /workspace
 COPY pom.xml .
 COPY common/pom.xml common/pom.xml
 COPY auth-service/pom.xml auth-service/pom.xml
+COPY match-service/pom.xml match-service/pom.xml
+COPY realtime-service/pom.xml realtime-service/pom.xml
 COPY gateway/pom.xml gateway/pom.xml
 COPY common/src common/src
 COPY gateway/src gateway/src

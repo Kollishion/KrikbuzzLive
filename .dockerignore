@@ -1,0 +1,8 @@
+.git
+.m2
+**/target
+node_modules
+dist
+.env
+*.pem
+*.key

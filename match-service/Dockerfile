@@ -2,7 +2,10 @@ FROM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
 COPY pom.xml .
 COPY common/pom.xml common/pom.xml
+COPY auth-service/pom.xml auth-service/pom.xml
 COPY match-service/pom.xml match-service/pom.xml
+COPY realtime-service/pom.xml realtime-service/pom.xml
+COPY gateway/pom.xml gateway/pom.xml
 RUN mvn -q -pl match-service -am dependency:go-offline
 COPY common/src common/src
 COPY match-service/src match-service/src

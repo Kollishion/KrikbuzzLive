@@ -43,7 +43,7 @@ export function connectMatchSocket({
       attempts += 1;
       reconnectTimer = schedule(open, base + random() * base * 0.25);
     });
-    socket.addEventListener("error", () => socket.close());
+    socket.addEventListener("error", () => {});
   };
 
   open();

@@ -11,7 +11,7 @@ COPY common/src common/src
 COPY match-service/src match-service/src
 RUN mvn -q -pl match-service -am package -DskipTests
 RUN mvn -q -pl match-service -am install -DskipTests
-RUN mvn -q -f match-service/pom.xml org.springframework.boot:spring-boot-maven-plugin:3.5.16:repackage
+RUN mvn -q -f match-service/pom.xml package org.springframework.boot:spring-boot-maven-plugin:3.5.16:repackage
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /workspace/match-service/target/match-service-*.jar app.jar

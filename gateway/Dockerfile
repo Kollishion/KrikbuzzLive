@@ -10,7 +10,7 @@ COPY common/src common/src
 COPY gateway/src gateway/src
 RUN mvn -B -pl gateway -am package -DskipTests
 RUN mvn -B -pl gateway -am install -DskipTests
-RUN mvn -B -f gateway/pom.xml org.springframework.boot:spring-boot-maven-plugin:3.5.16:repackage
+RUN mvn -B -f gateway/pom.xml package org.springframework.boot:spring-boot-maven-plugin:3.5.16:repackage
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /workspace/gateway/target/gateway-0.1.0-SNAPSHOT.jar app.jar

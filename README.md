@@ -26,6 +26,14 @@ Requirements: Docker Compose, Java 21, and Maven 3.9 or later. Copy `.env.exampl
 docker compose up --build
 ```
 
+After the stack is running, check two-instance realtime fan-out with the default 50 clients and 10 balls:
+
+```sh
+node scripts/realtime-load.mjs
+```
+
+Set `WS_URL`, `HTTP_BASE`, `CLIENTS`, `BALLS`, or `TIMEOUT_MS` to override the defaults. The script injects random disconnects and fails on duplicate, missing, or out-of-order balls and fan-out taking over one second.
+
 The gateway listens at `http://localhost:8080`. Check it with:
 
 ```sh
@@ -115,5 +123,5 @@ Phase 1 verification on 2026-12-21: `mvn -B verify` passed on the installed JDK 
 
 Phase 2 verification on 2026-12-21: `mvn verify` passed on the installed JDK 25 with Java 21 release compilation. Match tests cover wickets, innings/cycle transitions, monotonically increasing sequence, role restricted simulator controls, exclusive simulator lock acquisition, and scorecard rebuild grouped across innings and cycles.
 
-Phase 3 step 1 tests: match module `mvn -pl match-service -am test` passed, including ordered relay, ack-before-sent, crash-window retry identity, and concurrent relay exclusion. Phase 3 step 2 tests: realtime module `mvn -pl realtime-service -am test` passed, including direct DLT routing, three retries for a transient failure, DLT headers, metric increment, admin-only replay, and replaying a selected DLT offset. Step 3 tests passed for Kafka payload validation, Redis channel selection, stable event sequence, and atomic deduplication plus publication. Step 4 tests passed for reconnect history, duplicate suppression, gap recovery, the 100-ball recent window, and client reconnect cursor behavior (`node --test scripts/realtime-client.test.mjs`).
+Phase 3 step 1 tests: match module `mvn -pl match-service -am test` passed, including ordered relay, ack-before-sent, crash-window retry identity, and concurrent relay exclusion. Phase 3 step 2 tests: realtime module `mvn -pl realtime-service -am test` passed, including direct DLT routing, three retries for a transient failure, DLT headers, metric increment, admin-only replay, and replaying a selected DLT offset. Step 3 tests passed for Kafka payload validation, Redis channel selection, stable event sequence, and atomic deduplication plus publication. Step 4 tests passed for reconnect history, duplicate suppression, gap recovery, the 100-ball recent window, and client reconnect cursor behavior (`node --test scripts/realtime-client.test.mjs`). Step 5 tests passed for reconnect replay concurrent with a live event and load-script syntax. The 50-client run is pending the Nginx route in Step 6.
 

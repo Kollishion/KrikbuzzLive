@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeUnit;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
@@ -24,10 +26,19 @@ class MatchSocketHandlerTest {
     private HttpServer history;
     private MatchSocketHandler handler;
     private volatile String historyResponse;
+    private volatile CountDownLatch historyEntered;
+    private volatile CountDownLatch allowHistory;
 
     @BeforeEach void startHistoryServer() throws Exception {
         history = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         history.createContext("/api/matches/demo/balls", exchange -> {
+            CountDownLatch entered = historyEntered;
+            CountDownLatch release = allowHistory;
+            if (entered != null && release != null) {
+                entered.countDown();
+                try { release.await(2, TimeUnit.SECONDS); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            }
             byte[] body = historyResponse.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, body.length);
@@ -70,6 +81,18 @@ class MatchSocketHandlerTest {
         Awaitility.await().atMost(3, TimeUnit.SECONDS).until(() -> sent.size() == 100);
         org.assertj.core.api.Assertions.assertThat(seq(sent.getFirst())).isEqualTo(2);
         org.assertj.core.api.Assertions.assertThat(seq(sent.getLast())).isEqualTo(101);
+    }
+
+    @Test void buffersAnEventArrivingWhileReconnectHistoryIsLoading() throws Exception {
+        historyResponse = response(ball(1));
+        historyEntered = new CountDownLatch(1);
+        allowHistory = new CountDownLatch(1);
+        List<String> sent = connect("/ws?matchId=demo&since=0");
+        org.assertj.core.api.Assertions.assertThat(historyEntered.await(1, TimeUnit.SECONDS)).isTrue();
+        handler.broadcast("demo", ball(2));
+        allowHistory.countDown();
+        Awaitility.await().atMost(2, TimeUnit.SECONDS).until(() -> sent.size() == 2);
+        org.assertj.core.api.Assertions.assertThat(sent).extracting(this::seq).containsExactly(1L, 2L);
     }
 
     private List<String> connect(String uri) throws Exception {

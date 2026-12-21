@@ -14,8 +14,10 @@ test("reconnects with the last ball sequence and ignores duplicates", () => {
   FakeSocket.instances = [];
   const timers = [];
   const balls = [];
+  const violations = [];
   const client = connectMatchSocket({ WebSocketImpl: FakeSocket, url: "ws://localhost/ws", matchId: "demo",
-    onBall: (ball) => balls.push(ball.seq), random: () => 0, schedule: (callback, delay) => { timers.push({ callback, delay }); return timers.length; }, cancel: () => {} });
+    onBall: (ball) => balls.push(ball.seq), onViolation: (reason) => violations.push(reason), random: () => 0,
+    schedule: (callback, delay) => { timers.push({ callback, delay }); return timers.length; }, cancel: () => {} });
   const first = FakeSocket.instances[0];
   first.emit("message", { data: JSON.stringify({ type: "ball", seq: 3 }) });
   first.emit("message", { data: JSON.stringify({ type: "ball", seq: 3 }) });
@@ -24,5 +26,6 @@ test("reconnects with the last ball sequence and ignores duplicates", () => {
   assert.equal(timers[0].delay, 500);
   timers[0].callback();
   assert.equal(new URL(FakeSocket.instances[1].url).searchParams.get("since"), "3");
+  assert.deepEqual(violations, ["duplicate"]);
   client.close();
 });

@@ -2,13 +2,15 @@ export function connectMatchSocket({
   WebSocketImpl = WebSocket,
   url,
   matchId,
+  initialSeq = 0,
   onBall = () => {},
+  onViolation = () => {},
   onStatus = () => {},
   random = Math.random,
   schedule = setTimeout,
   cancel = clearTimeout,
 }) {
-  let lastSeq = 0;
+  let lastSeq = initialSeq;
   let attempts = 0;
   let socket;
   let reconnectTimer;
@@ -27,8 +29,9 @@ export function connectMatchSocket({
     socket.addEventListener("message", (event) => {
       let ball;
       try { ball = JSON.parse(event.data); } catch { return; }
-      if (ball?.type !== "ball" || !Number.isInteger(ball.seq) || ball.seq <= lastSeq) return;
-      if (lastSeq > 0 && ball.seq !== lastSeq + 1) { socket.close(); return; }
+      if (ball?.type !== "ball" || !Number.isInteger(ball.seq)) return;
+      if (ball.seq <= lastSeq) { onViolation(ball.seq < lastSeq ? "out-of-order" : "duplicate", ball); return; }
+      if (lastSeq > 0 && ball.seq !== lastSeq + 1) { onViolation("gap", ball); socket.close(); return; }
       attempts = 0;
       lastSeq = ball.seq;
       onBall(ball);
@@ -52,5 +55,6 @@ export function connectMatchSocket({
       onStatus("offline");
     },
     getLastSeq: () => lastSeq,
+    simulateDrop: () => socket?.close(),
   };
 }

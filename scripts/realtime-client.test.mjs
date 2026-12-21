@@ -27,5 +27,13 @@ test("reconnects with the last ball sequence and ignores duplicates", () => {
   timers[0].callback();
   assert.equal(new URL(FakeSocket.instances[1].url).searchParams.get("since"), "3");
   assert.deepEqual(violations, ["duplicate"]);
+  assert.equal(new URL(FakeSocket.instances[0].url).searchParams.has("since"), false);
+  client.close();
+});
+
+test("sends an explicit initial cursor when one is known", () => {
+  FakeSocket.instances = [];
+  const client = connectMatchSocket({ WebSocketImpl: FakeSocket, url: "ws://localhost/ws", matchId: "demo", initialSeq: 42 });
+  assert.equal(new URL(FakeSocket.instances[0].url).searchParams.get("since"), "42");
   client.close();
 });

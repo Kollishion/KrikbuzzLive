@@ -21,7 +21,7 @@ export function connectMatchSocket({
     if (stopped) return;
     const target = new URL(url);
     target.searchParams.set("matchId", matchId);
-    if (!firstConnection) target.searchParams.set("since", String(lastSeq));
+    if (!firstConnection || initialSeq > 0) target.searchParams.set("since", String(lastSeq));
     else target.searchParams.delete("since");
     firstConnection = false;
     socket = new WebSocketImpl(target);

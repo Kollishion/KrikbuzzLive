@@ -22,8 +22,9 @@ const clients = [];
 const connected = new Set();
 let completeResolve;
 const complete = new Promise((resolve) => { completeResolve = resolve; });
-const targetSeq = initialSeq + ballsToObserve;
-const expectedSeqs = Array.from({ length: ballsToObserve }, (_, index) => initialSeq + index + 1);
+let measureFromSeq = Number.MAX_SAFE_INTEGER;
+let targetSeq = Number.MAX_SAFE_INTEGER;
+let expectedSeqs = [];
 
 for (let id = 0; id < clientCount; id += 1) {
   const client = connectMatchSocket({
@@ -33,7 +34,7 @@ for (let id = 0; id < clientCount; id += 1) {
     onStatus(status) { if (status === "live") connected.add(id); else connected.delete(id); },
     onViolation(reason, ball) { violations.push(`client ${id}: ${reason} at ${ball.seq}`); },
     onBall(ball) {
-      if (ball.seq <= initialSeq || ball.seq > targetSeq) return;
+      if (ball.seq <= measureFromSeq || ball.seq > targetSeq) return;
       const clientsSeen = arrivals.get(ball.seq) ?? new Map();
       clientsSeen.set(id, performance.now());
       arrivals.set(ball.seq, clientsSeen);
@@ -44,15 +45,39 @@ for (let id = 0; id < clientCount; id += 1) {
 }
 
 const started = performance.now();
+while (connected.size < clientCount && performance.now() - started < 10_000) {
+  await new Promise((resolve) => setTimeout(resolve, 25));
+}
+if (connected.size < clientCount) violations.push(`only ${connected.size}/${clientCount} clients connected initially`);
+const syncDeadline = performance.now() + 15_000;
+let baselineSeq;
+let stableSince;
+while (performance.now() < syncDeadline) {
+  const latestResponse = await fetch(`${httpBase}/api/matches/${encodeURIComponent(matchId)}/balls?since=0`,
+    { signal: AbortSignal.timeout(5_000) });
+  if (!latestResponse.ok) throw new Error(`Could not sync client cursors: HTTP ${latestResponse.status}`);
+  const latest = await latestResponse.json();
+  const latestSeq = latest.balls.reduce((max, ball) => Math.max(max, ball.seq), 0);
+  if (clients.every((client) => client.getLastSeq() === latestSeq) && baselineSeq === latestSeq) {
+    stableSince ??= performance.now();
+    if (performance.now() - stableSince >= 300) break;
+  } else {
+    baselineSeq = latestSeq;
+    stableSince = undefined;
+  }
+  await new Promise((resolve) => setTimeout(resolve, 100));
+}
+if (baselineSeq === undefined || !clients.every((client) => client.getLastSeq() === baselineSeq)) {
+  violations.push("clients did not synchronize to the persisted ball cursor");
+}
+measureFromSeq = baselineSeq ?? initialSeq;
+targetSeq = measureFromSeq + ballsToObserve;
+expectedSeqs = Array.from({ length: ballsToObserve }, (_, index) => measureFromSeq + index + 1);
 const dropTimer = setInterval(() => {
   const client = clients[Math.floor(Math.random() * clients.length)];
   client.simulateDrop();
 }, 2_500);
 const deadline = setTimeout(() => completeResolve(), timeoutMs);
-while (connected.size < clientCount && performance.now() - started < 10_000) {
-  await new Promise((resolve) => setTimeout(resolve, 25));
-}
-if (connected.size < clientCount) violations.push(`only ${connected.size}/${clientCount} clients connected initially`);
 await complete;
 clearTimeout(deadline);
 clearInterval(dropTimer);

@@ -17,3 +17,6 @@ outbox:
 realtime:
   redis:
     enabled: false
+app:
+  database:
+    match-schema: PUBLIC

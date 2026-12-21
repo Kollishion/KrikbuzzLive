@@ -4,6 +4,7 @@ import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.annotation.Value;
 
 @Configuration
 public class AppFlywayConfiguration {
@@ -12,8 +13,9 @@ public class AppFlywayConfiguration {
                 .schemas("auth").defaultSchema("auth").createSchemas(true).load();
     }
 
-    @Bean(initMethod = "migrate") Flyway matchMigrations(DataSource dataSource) {
+    @Bean(initMethod = "migrate") Flyway matchMigrations(DataSource dataSource,
+                                                          @Value("${app.database.match-schema:match_data}") String schema) {
         return Flyway.configure().dataSource(dataSource).locations("classpath:db/match-migration")
-                .schemas("match_data").defaultSchema("match_data").createSchemas(true).load();
+                .schemas(schema).defaultSchema(schema).createSchemas(true).load();
     }
 }

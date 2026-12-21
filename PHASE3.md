@@ -23,4 +23,12 @@ Phase 3 covers the outbox, Kafka, dead letter handling, the WebSocket hub, and r
 4. [x] Implement reconnect and gap recovery, bounded per-client writes, heartbeats, and client reconnect behavior.
 5. [x] Add the 50-client script and integration tests for outbox delivery, DLT routing, and reconnect replay during live traffic.
 6. [x] Add Nginx routing for two realtime instances and record setup and test results in the README.
-7. Run the Phase 3 checklist and load script, report results and anything incomplete, then stop for approval.
+7. [x] Run the Phase 3 checklist and load script, report results and anything incomplete, then stop for approval.
+
+## Gate result
+
+- Full Compose stack passed with one gateway and two realtime instances running.
+- `nginx -t` passed. Nginx uses Docker DNS resolution and `least_conn` across both realtime instances.
+- `node scripts/realtime-load.mjs` passed with 50 clients, 10 balls, and random client disconnects. The script checked complete fan-out within one second and rejected gaps, duplicates, and out-of-order balls.
+- Measured fan-out latency: p50 25.8 ms, p95 622.4 ms, maximum 622.4 ms.
+- Client unit tests passed: `node --test scripts/realtime-client.test.mjs` (2 tests).

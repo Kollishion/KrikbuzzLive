@@ -1,10 +1,7 @@
 package live.krikbuzz.realtime;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
-import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -12,10 +9,8 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.PingMessage;
 import org.springframework.web.socket.PongMessage;
@@ -29,12 +24,11 @@ public class MatchSocketHandler extends AbstractWebSocketHandler {
     private static final int RECENT_WINDOW = 100;
     private static final long HEARTBEAT_TIMEOUT_MS = 60_000;
     private final ConcurrentHashMap<String, ConcurrentHashMap<String, Client>> sessions = new ConcurrentHashMap<>();
-    private final RestClient matchClient;
+    private final MatchHistory history;
     private final ObjectMapper mapper;
 
-    public MatchSocketHandler(RestClient.Builder builder, ObjectMapper mapper,
-                              @Value("${match.service.url:http://localhost:8082}") String matchServiceUrl) {
-        this.matchClient = builder.baseUrl(matchServiceUrl).requestFactory(requestFactory()).build();
+    public MatchSocketHandler(MatchHistory history, ObjectMapper mapper) {
+        this.history = history;
         this.mapper = mapper;
     }
 
@@ -116,12 +110,7 @@ public class MatchSocketHandler extends AbstractWebSocketHandler {
 
     private List<String> fetchBalls(String matchId, long since) {
         try {
-            JsonNode response = matchClient.get().uri(uri -> uri.path("/api/matches/{id}/balls")
-                    .queryParam("since", since).build(matchId)).retrieve().body(JsonNode.class);
-            if (response == null || !response.path("balls").isArray()) return List.of();
-            List<String> result = new ArrayList<>();
-            response.path("balls").forEach(ball -> result.add(ball.toString()));
-            return result;
+            return history.balls(matchId, since);
         } catch (RuntimeException exception) {
             return List.of();
         }
@@ -176,13 +165,6 @@ public class MatchSocketHandler extends AbstractWebSocketHandler {
 
     private void close(WebSocketSession session, CloseStatus status) {
         try { if (session.isOpen()) session.close(status); } catch (IOException ignored) { }
-    }
-
-    private org.springframework.http.client.ClientHttpRequestFactory requestFactory() {
-        var client = java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
-        var factory = new org.springframework.http.client.JdkClientHttpRequestFactory(client);
-        factory.setReadTimeout(Duration.ofSeconds(3));
-        return factory;
     }
 
     private final class Client {

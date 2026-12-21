@@ -66,12 +66,12 @@ class MatchPersistenceTest {
         assertThat(published).extracting(MatchEvent::seq).containsExactly(1L, 2L);
     }
 
-    @Test void crashAfterKafkaPublishRetriesSameIdempotencyKeyWithoutMarkingEarly() {
+    @Test void crashAfterRedisPublishRetriesSameIdempotencyKeyWithoutMarkingEarly() {
         matches.deliver();
         List<MatchEvent> published = new ArrayList<>();
         doAnswer(call -> {
             published.add(call.getArgument(1));
-            if (published.size() == 1) throw new IllegalStateException("simulated relay crash after Kafka ack");
+            if (published.size() == 1) throw new IllegalStateException("simulated relay crash after Redis acknowledgement");
             return null;
         }).when(publisher).publish(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
         assertThatThrownBy(() -> relay.publishNext()).isInstanceOf(IllegalStateException.class);

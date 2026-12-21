@@ -14,6 +14,7 @@ spring:
       hibernate:
         default_schema: auth
   flyway:
+    locations: classpath:db/auth-migration
     schemas: auth
     default-schema: auth
     create-schemas: true

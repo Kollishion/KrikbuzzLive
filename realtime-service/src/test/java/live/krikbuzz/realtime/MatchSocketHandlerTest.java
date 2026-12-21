@@ -4,34 +4,27 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeUnit;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sun.net.httpserver.HttpServer;
 import org.awaitility.Awaitility;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 class MatchSocketHandlerTest {
-    private HttpServer history;
     private MatchSocketHandler handler;
     private volatile String historyResponse;
     private volatile CountDownLatch historyEntered;
     private volatile CountDownLatch allowHistory;
 
-    @BeforeEach void startHistoryServer() throws Exception {
-        history = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        history.createContext("/api/matches/demo/balls", exchange -> {
+    @BeforeEach void startHistoryProvider() {
+        handler = new MatchSocketHandler((matchId, since) -> {
             CountDownLatch entered = historyEntered;
             CountDownLatch release = allowHistory;
             if (entered != null && release != null) {
@@ -39,19 +32,14 @@ class MatchSocketHandlerTest {
                 try { release.await(2, TimeUnit.SECONDS); }
                 catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
             }
-            byte[] body = historyResponse.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, body.length);
-            exchange.getResponseBody().write(body);
-            exchange.close();
-        });
-        history.setExecutor(Runnable::run);
-        history.start();
-        handler = new MatchSocketHandler(org.springframework.web.client.RestClient.builder(), new ObjectMapper(),
-                "http://127.0.0.1:" + history.getAddress().getPort());
+            try {
+                var balls = new ObjectMapper().readTree(historyResponse).path("balls");
+                List<String> result = new ArrayList<>();
+                balls.forEach(ball -> { if (ball.path("seq").asLong() > since) result.add(ball.toString()); });
+                return result;
+            } catch (Exception exception) { throw new IllegalStateException(exception); }
+        }, new ObjectMapper());
     }
-
-    @AfterEach void stopHistoryServer() { history.stop(0); }
 
     @Test void initialHistoryThenLiveDuplicateIsSentOnce() throws Exception {
         historyResponse = response(ball(1));

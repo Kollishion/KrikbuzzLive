@@ -62,6 +62,7 @@ services:
     environment:
       AUTH_SERVICE_URL: http://auth-service:8081
       MATCH_SERVICE_URL: http://match-service:8082
+      SERVER_PORT: 8083
       JWT_JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
     ports:
       - "${GATEWAY_PORT:-8080}:8080"
@@ -93,10 +94,38 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       JWT_JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
       MATCH_EVENTS_TOPIC: match.events.v1
+      SPRING_DATA_REDIS_HOST: redis
+      MATCH_SERVICE_URL: http://match-service:8082
     depends_on:
       redpanda:
         condition: service_healthy
       auth-service:
         condition: service_started
+      redis:
+        condition: service_healthy
+  realtime-service-2:
+    build:
+      context: .
+      dockerfile: realtime-service/Dockerfile
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      JWT_JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
+      MATCH_EVENTS_TOPIC: match.events.v1
+      SPRING_DATA_REDIS_HOST: redis
+      SERVER_PORT: 8083
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+  redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 volumes:
   postgres-data:

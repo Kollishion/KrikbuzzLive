@@ -8,3 +8,9 @@ spring:
       resourceserver:
         jwt:
           jwk-set-uri: http://localhost/unused
+realtime:
+  redis:
+    enabled: false
+  kafka:
+    consumer:
+      enabled: false

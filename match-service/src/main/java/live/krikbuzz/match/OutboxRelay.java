@@ -2,6 +2,7 @@ package live.krikbuzz.match;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.sql.Timestamp;
 import java.util.List;
 import live.krikbuzz.common.MatchEvent;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -31,7 +32,7 @@ public class OutboxRelay {
             MatchEvent event = mapper.readValue(row.payload(), MatchEvent.class);
             publisher.publish(row.matchId(), event);
             jdbc.update("UPDATE match_outbox SET sent_at=?, attempts=attempts+1 WHERE match_id=? AND seq=? AND sent_at IS NULL",
-                    Instant.now(), row.matchId(), row.seq());
+                    Timestamp.from(Instant.now()), row.matchId(), row.seq());
             return true;
         } catch (Exception e) {
             throw new IllegalStateException("Outbox publish failed for " + row.eventId(), e);

@@ -2,6 +2,7 @@ package live.krikbuzz.match;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -74,11 +75,12 @@ public class MatchService {
         jdbc.update("INSERT INTO balls(match_id,seq,cycle,innings,over_number,ball_number,legal,striker,non_striker,bowler,runs_off_bat,extra_type,extra_runs,total_runs,wicket_kind,player_out,fielder,score_runs,score_wickets,score_overs,run_rate,target,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 "demo", seq, cycle, innings, over, ballNumber, legal, striker, nonStriker, bowler, runs, extraType, extraRuns, total,
                 delivery.wicket() == null ? null : delivery.wicket().kind(), delivery.wicket() == null ? null : delivery.wicket().playerOut(),
-                delivery.wicket() == null ? null : delivery.wicket().fielder(), nextRuns, nextWickets, value.score().overs(), value.score().runRate(), target, value.createdAt());
+                delivery.wicket() == null ? null : delivery.wicket().fielder(), nextRuns, nextWickets, value.score().overs(), value.score().runRate(), target,
+                Timestamp.from(value.createdAt()));
         MatchEvent event = new MatchEvent("demo:" + seq, "demo", "ball", seq, objectMapper.valueToTree(value));
         try {
             jdbc.update("INSERT INTO match_outbox(match_id,seq,event_id,event_kind,payload,created_at) VALUES(?,?,?,?,?,?)",
-                    event.matchId(), event.seq(), event.eventId(), event.kind(), objectMapper.writeValueAsString(event), value.createdAt());
+                    event.matchId(), event.seq(), event.eventId(), event.kind(), objectMapper.writeValueAsString(event), Timestamp.from(value.createdAt()));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Could not serialize persisted match event", e);
         }

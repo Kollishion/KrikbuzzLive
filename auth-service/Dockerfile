@@ -9,6 +9,8 @@ COPY gateway/pom.xml gateway/pom.xml
 COPY common/src common/src
 COPY auth-service/src auth-service/src
 RUN mvn -B -pl auth-service -am package -DskipTests
+RUN mvn -B -pl auth-service -am install -DskipTests
+RUN mvn -B -f auth-service/pom.xml org.springframework.boot:spring-boot-maven-plugin:3.5.16:repackage
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /workspace/auth-service/target/auth-service-0.1.0-SNAPSHOT.jar app.jar

@@ -6,6 +6,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_postgres_password}
       AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-local_auth_password}
+      MATCH_DB_PASSWORD: ${MATCH_DB_PASSWORD:-local_match_password}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./auth-service/src/main/resources/db/init:/docker-entrypoint-initdb.d:ro
@@ -34,10 +35,25 @@ services:
       dockerfile: gateway/Dockerfile
     environment:
       AUTH_SERVICE_URL: http://auth-service:8081
+      MATCH_SERVICE_URL: http://match-service:8082
       JWT_JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
     ports:
       - "${GATEWAY_PORT:-8080}:8080"
     depends_on:
       - auth-service
+      - match-service
+  match-service:
+    build:
+      context: .
+      dockerfile: match-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/krikbuzz?currentSchema=match_data
+      DB_USERNAME: krikbuzz_match
+      DB_PASSWORD: ${MATCH_DB_PASSWORD:-local_match_password}
+      SIMULATOR_ENABLED: ${SIMULATOR_ENABLED:-true}
+      SIMULATOR_INTERVAL_MS: ${SIMULATOR_INTERVAL_MS:-2000}
+    depends_on:
+      postgres:
+        condition: service_healthy
 volumes:
   postgres-data:

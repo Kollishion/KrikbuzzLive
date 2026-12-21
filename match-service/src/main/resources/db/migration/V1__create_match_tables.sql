@@ -1,0 +1,40 @@
+CREATE TABLE match_state (
+  match_id VARCHAR(80) PRIMARY KEY,
+  home_team VARCHAR(100) NOT NULL,
+  away_team VARCHAR(100) NOT NULL,
+  last_seq BIGINT NOT NULL DEFAULT 0,
+  cycle INTEGER NOT NULL DEFAULT 1,
+  innings INTEGER NOT NULL DEFAULT 1,
+  runs INTEGER NOT NULL DEFAULT 0,
+  wickets INTEGER NOT NULL DEFAULT 0,
+  legal_balls INTEGER NOT NULL DEFAULT 0,
+  target INTEGER,
+  completed BOOLEAN NOT NULL DEFAULT FALSE
+);
+CREATE TABLE balls (
+  match_id VARCHAR(80) NOT NULL REFERENCES match_state(match_id),
+  seq BIGINT NOT NULL,
+  cycle INTEGER NOT NULL,
+  innings INTEGER NOT NULL,
+  over_number INTEGER NOT NULL,
+  ball_number INTEGER NOT NULL,
+  legal BOOLEAN NOT NULL,
+  striker VARCHAR(100) NOT NULL,
+  non_striker VARCHAR(100) NOT NULL,
+  bowler VARCHAR(100) NOT NULL,
+  runs_off_bat INTEGER NOT NULL,
+  extra_type VARCHAR(20) NOT NULL,
+  extra_runs INTEGER NOT NULL,
+  total_runs INTEGER NOT NULL,
+  wicket_kind VARCHAR(30),
+  player_out VARCHAR(100),
+  fielder VARCHAR(100),
+  score_runs INTEGER NOT NULL,
+  score_wickets INTEGER NOT NULL,
+  score_overs VARCHAR(10) NOT NULL,
+  run_rate DOUBLE PRECISION NOT NULL,
+  target INTEGER,
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  PRIMARY KEY (match_id, seq)
+);
+INSERT INTO match_state(match_id, home_team, away_team) VALUES ('demo', 'Mumbai Falcons', 'Delhi Royals');

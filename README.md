@@ -11,7 +11,7 @@ flowchart LR
   Auth --> AuthDB[(PostgreSQL auth schema)]
 ```
 
-Phase 1 includes the Maven reactor, shared error/JWT-key helpers, Spring Cloud Gateway, auth signup/login, BCrypt password storage, Flyway migration, and a Compose stack for PostgreSQL, auth, and gateway. Later phases add the other specified services and infrastructure. Gateway routes auth requests to the auth service and exposes `GET /api/health`.
+Phase 2 includes the Phase 1 foundation plus the match service, its isolated PostgreSQL schema and role, a persisted demo match, the balls history API, and a scheduled delivery simulator. The match service persists each delivery and score snapshot in one transaction. `Scorecard.rebuild` recomputes runs, wickets, and legal balls from persisted deliveries and is tested against the stored state. Gateway routes `/api/matches/**` to the match service.
 
 ## Run locally
 
@@ -52,7 +52,10 @@ For a host Maven build, run `mvn verify`. The auth contract tests use an H2 data
 | --- | --- | --- |
 | `POSTGRES_PASSWORD` | PostgreSQL bootstrap role password | `local_postgres_password` |
 | `AUTH_DB_PASSWORD` | Auth service database role password | `local_auth_password` |
+| `MATCH_DB_PASSWORD` | Match service database role password | `local_match_password` |
 | `GATEWAY_PORT` | Published gateway port | `8080` |
+| `SIMULATOR_ENABLED` | Start the match simulator in Compose | `true` |
+| `SIMULATOR_INTERVAL_MS` | Delay between generated deliveries (maximum 3000) | `2000` |
 
 These defaults are for local development only. `.env` is ignored by Git.
 
@@ -90,6 +93,11 @@ The following choices resolve the ambiguities identified in the Phase 0 plan:
 
 - [x] Phase 0 plan approved; decisions recorded above.
 - [x] Phase 1 skeleton implemented.
-- [ ] Phases 2–9 pending approval and completion.
+- [x] Phase 2 match persistence, balls API, simulator and scorecard replay checks.
+- [ ] Phases 3-9 pending approval and completion.
 
 Phase 1 verification on 2026-12-21: `mvn -B verify` passed on the installed JDK 25 while compiling with `--release 21`. Auth contract tests: 2 passed; gateway health test: 1 passed. `docker-compose config -q` passed. The live gateway-to-auth smoke test could not run because the Docker Desktop engine pipe was unavailable in this environment. Run `docker-compose up --build` on a host with Docker running to verify the full Compose path.
+
+
+Phase 2 verification on 2026-12-21: `mvn verify` passed on the installed JDK 25 with Java 21 release compilation. Match tests: 3 passed, including a database-backed comparison of replayed deliveries with the persisted scorecard.
+

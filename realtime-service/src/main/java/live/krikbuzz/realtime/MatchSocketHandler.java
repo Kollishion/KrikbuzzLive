@@ -65,7 +65,10 @@ public class MatchSocketHandler extends AbstractWebSocketHandler {
     public void broadcast(String matchId, String payload) {
         var clients = sessions.get(matchId);
         if (clients == null) return;
-        clients.values().forEach(client -> client.enqueue(() -> deliverWithGapRecovery(client, payload)));
+        clients.values().forEach(client -> client.enqueue(() -> {
+            if ("ball".equals(type(payload))) deliverWithGapRecovery(client, payload);
+            else sendMessage(client, payload);
+        }));
     }
 
     @Scheduled(fixedDelayString = "${realtime.recovery.interval-ms:1000}")
@@ -132,6 +135,21 @@ public class MatchSocketHandler extends AbstractWebSocketHandler {
     private long seq(String payload) {
         try { return mapper.readTree(payload).path("seq").asLong(-1); }
         catch (IOException exception) { return -1; }
+    }
+
+    private String type(String payload) {
+        try { return mapper.readTree(payload).path("type").asText(); }
+        catch (IOException exception) { return ""; }
+    }
+
+    private void sendMessage(Client client, String payload) {
+        if (client.closed) return;
+        try {
+            synchronized (client.session) {
+                if (client.session.isOpen()) client.session.sendMessage(new TextMessage(payload));
+                else disconnect(client);
+            }
+        } catch (IOException exception) { disconnect(client); }
     }
 
     private Client client(WebSocketSession session) {

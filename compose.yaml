@@ -64,8 +64,6 @@ services:
       MATCH_SERVICE_URL: http://match-service:8082
       REALTIME_SERVICE_URL: ws://realtime-service:8083
       JWT_JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
-    ports:
-      - "${GATEWAY_PORT:-8080}:8080"
     depends_on:
       - auth-service
       - match-service
@@ -130,5 +128,15 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - gateway
+      - realtime-service
+      - realtime-service-2
 volumes:
   postgres-data:

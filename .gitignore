@@ -1,0 +1,8 @@
+.env
+.m2/
+*.pem
+*.key
+target/
+node_modules/
+dist/
+.idea/

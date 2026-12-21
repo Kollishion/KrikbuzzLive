@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: krikbuzz
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_postgres_password}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-local_auth_password}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./auth-service/src/main/resources/db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d krikbuzz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  auth-service:
+    build:
+      context: .
+      dockerfile: auth-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/krikbuzz?currentSchema=auth
+      DB_USERNAME: krikbuzz_auth
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:-local_auth_password}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Krikbuzz Admin}
+    depends_on:
+      postgres:
+        condition: service_healthy
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    environment:
+      AUTH_SERVICE_URL: http://auth-service:8081
+      JWT_JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      - auth-service
+volumes:
+  postgres-data:

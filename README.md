@@ -1,1 +1,95 @@
-"# KrikbuzzLive" 
+# Krikbuzz Live
+
+Krikbuzz Live is a real-time cricket match centre. The repository is being built in numbered phases from `SPEC.md`; this commit completes the Phase 1 skeleton only.
+
+## Architecture and current phase
+
+```mermaid
+flowchart LR
+  Browser --> Gateway
+  Gateway --> Auth[Auth service]
+  Auth --> AuthDB[(PostgreSQL auth schema)]
+```
+
+Phase 1 includes the Maven reactor, shared error/JWT-key helpers, Spring Cloud Gateway, auth signup/login, BCrypt password storage, Flyway migration, and a Compose stack for PostgreSQL, auth, and gateway. Later phases add the other specified services and infrastructure. Gateway routes auth requests to the auth service and exposes `GET /api/health`.
+
+## Run locally
+
+Requirements: Docker Compose, Java 21, and Maven 3.9 or later. Copy `.env.example` to `.env` and change the local passwords, then run:
+
+```sh
+docker compose up --build
+```
+
+The gateway listens at `http://localhost:8080`. Check it with:
+
+```sh
+curl http://localhost:8080/api/health
+# {"status":"ok"}
+```
+
+Auth requests go through the gateway:
+
+```sh
+curl -X POST http://localhost:8080/api/auth/signup \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"fan@example.com","password":"change-this-password","name":"Cricket Fan"}'
+
+curl -X POST http://localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"fan@example.com","password":"change-this-password"}'
+```
+
+Both return `{"token":"...","user":{"id":"...","email":"...","name":"...","role":"fan"}}`. Signup ignores any role supplied by the caller. The current local setup generates an in-memory RSA signing key when auth starts and serves its public JWK to the gateway. Restarting auth invalidates tokens; production deployment must provide stable protected signing-key configuration before Phase 8.
+
+To seed the optional admin account, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` (and optionally `ADMIN_NAME`) before starting Compose. The seed only creates the account when that normalized email is absent.
+
+For a host Maven build, run `mvn verify`. The auth contract tests use an H2 database in PostgreSQL compatibility mode; the Compose runtime uses PostgreSQL. The service database role and `auth` schema are initialized separately from the application migration.
+
+## Environment variables
+
+| Variable | Purpose | Local Compose default |
+| --- | --- | --- |
+| `POSTGRES_PASSWORD` | PostgreSQL bootstrap role password | `local_postgres_password` |
+| `AUTH_DB_PASSWORD` | Auth service database role password | `local_auth_password` |
+| `GATEWAY_PORT` | Published gateway port | `8080` |
+
+These defaults are for local development only. `.env` is ignored by Git.
+
+## Phase 0 decisions
+
+The following choices resolve the ambiguities identified in the Phase 0 plan:
+
+- Repository is a Maven multi-module project with one module per specified service and a limited `common` module. Each service owns its own schema and database role; service reads use internal REST and event flow uses Kafka.
+- Kafka lifecycle ordering will use one ordered match-event stream keyed by `matchId`, with a `kind` discriminator for balls and lifecycle events. Public ball payloads remain unchanged. This resolves ball/over-event ordering; Phase 3 will document and implement the exact topic mapping.
+- A `cycle` is one complete simulator replay of the demo match. It increments after a match finishes; ball `seq` continues increasing. Match completion is 10 wickets, 20 completed overs, or a successful chase. There are no super overs in the demo rules.
+- Delivery `ball` counts every delivery attempt in an over, including wides and no-balls; `over` is one-based. Overs shown in score snapshots count legal balls only. First-innings target is null; second-innings target is first-innings runs plus one.
+- Extras use `none`, `wide`, `no_ball`, `bye`, and `leg_bye`. Wicket kinds are `bowled`, `caught`, `lbw`, `run_out`, `stumped`, and `hit_wicket`; wicket dismissal may accompany a no-ball only for run out. Wides may be stumped or run out. The simulator generates legal combinations and score rebuild logic treats extras independently from batter runs.
+- The demo match and roster are seeded through versioned local seed data in the match phase; no public match-creation endpoint is added. The current Phase 1 does not yet include this seed.
+- Simulator starts automatically, persists match progress, and pauses at a completed match for a short configured interval before beginning the next cycle. Admin simulate controls resume/pause/one-delivery step; only one instance holds the per-match PostgreSQL advisory lock.
+- Prediction scoring awards 10 for an exact bucket and 3 for either adjacent bucket; `0-5` and `11+` are not adjacent. Leaderboard ties break by earlier time reaching the current score, then ascending stable user ID.
+- PostgreSQL is authoritative for predictions and leaderboard totals; Redis sorted sets are rebuildable projections. Scorecard rows are aggregate snapshots validated against a pure replay from stored balls; player statistics remain derivable from balls unless a later query requirement justifies normalized aggregates.
+- WebSocket connections without `since` receive the most recent 100 balls. `since=0` receives all persisted balls. Internal REST uses a short-lived service JWT; user identity and roles are forwarded as verified claims for user-specific authorization.
+- Error codes are stable machine-readable identifiers, with validation errors using `validation_error`, duplicate email/prediction using conflict codes, and rate limit using `rate_limited`. Status codes and error envelope remain the public contract.
+- Nginx sits before the gateway. Public `/api/*` goes to the gateway; `/ws` is routed with upgrade headers to two realtime instances. Nginx is introduced for WebSocket routing in Phase 3; TLS is added in Phase 8. Prometheus and Grafana are deployed in Phase 8 after metrics are exposed by services.
+- Playwright browser flows are added in Phase 7 for signup, live score, reconnect, prediction, chat, and Ask. Kubernetes and Terraform are excluded until all core phases pass.
+
+## Planned service boundaries
+
+| Module | Ownership |
+| --- | --- |
+| `gateway` | Routing, CORS, JWT verification, public health |
+| `auth-service` | Users, roles, signup, login |
+| `match-service` | Matches, balls, scorecard, simulator, outbox |
+| `realtime-service` | WebSocket hub, chat, moderation |
+| `game-service` | Predictions, scoring, leaderboard |
+| `ai-service` | Commentary, Ask the match, innings summary |
+| `common` | Event DTOs, JWT verification helpers, error format only |
+
+## Phase status
+
+- [x] Phase 0 plan approved; decisions recorded above.
+- [x] Phase 1 skeleton implemented.
+- [ ] Phases 2–9 pending approval and completion.
+
+Phase 1 verification on 2026-12-21: `mvn -B verify` passed on the installed JDK 25 while compiling with `--release 21`. Auth contract tests: 2 passed; gateway health test: 1 passed. `docker-compose config -q` passed. The live gateway-to-auth smoke test could not run because the Docker Desktop engine pipe was unavailable in this environment. Run `docker-compose up --build` on a host with Docker running to verify the full Compose path.

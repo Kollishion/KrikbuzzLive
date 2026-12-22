@@ -1,0 +1,164 @@
+================= AUTH =================
+package live.krikbuzz.auth;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+public class AuthController {
+    private final AuthService auth;
+    public AuthController(AuthService auth) { this.auth = auth; }
+    @PostMapping("/api/auth/signup") public AuthService.AuthResponse signup(@Valid @RequestBody SignupRequest request) { return auth.signup(request.email(), request.password(), request.name()); }
+    @PostMapping("/api/auth/login") public AuthService.AuthResponse login(@Valid @RequestBody LoginRequest request) { return auth.login(request.email(), request.password()); }
+
+    @ExceptionHandler(AuthException.class) ResponseEntity<live.krikbuzz.common.ApiError> authError(AuthException e) { return ResponseEntity.status(e.getStatus()).body(new live.krikbuzz.common.ApiError(new live.krikbuzz.common.ApiError.Detail(e.getCode(), e.getMessage()))); }
+    @ExceptionHandler(org.springframework.web.bind.MethodArgumentNotValidException.class) ResponseEntity<live.krikbuzz.common.ApiError> validation() { return ResponseEntity.badRequest().body(new live.krikbuzz.common.ApiError(new live.krikbuzz.common.ApiError.Detail("validation_error", "Request fields are invalid"))); }
+    public record SignupRequest(@NotBlank @Email @Size(max = 254) String email, @NotBlank @Size(min = 8, max = 72) String password, @NotBlank @Size(max = 100) String name) {}
+    public record LoginRequest(@NotBlank @Email @Size(max = 254) String email, @NotBlank String password) {}
+}
+================= MATCH =================
+package live.krikbuzz.match;
+
+import java.util.List;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.prepost.PreAuthorize;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+
+@RestController
+@RequestMapping("/api/matches")
+public class MatchController {
+    private final MatchService service;
+    public MatchController(MatchService service) { this.service = service; }
+    @GetMapping public List<?> matches() { return service.matches(); }
+    @GetMapping("/{id}/balls") public BallsResponse balls(@PathVariable String id, @RequestParam(defaultValue = "0") long since) {
+        if (since < 0) throw new IllegalArgumentException("since must be zero or greater");
+        return new BallsResponse(service.balls(id, since));
+    }
+    public record BallsResponse(List<Ball> balls) {}
+
+    @PostMapping("/{id}/simulate")
+    @PreAuthorize("hasRole('ADMIN')")
+    public SimulationResponse simulate(@PathVariable String id, @Valid @RequestBody SimulationRequest request) {
+        if (!"demo".equals(id)) throw new MatchService.MatchNotFoundException();
+        return switch (request.action()) {
+            case START -> { service.setPaused(false); yield new SimulationResponse("running", null); }
+            case PAUSE -> { service.setPaused(true); yield new SimulationResponse("paused", null); }
+            case NEXT_BALL -> new SimulationResponse("stepped", service.deliver(true));
+        };
+    }
+    public record SimulationRequest(@NotNull SimulationAction action) {}
+    public enum SimulationAction { START, PAUSE, NEXT_BALL }
+    public record SimulationResponse(String status, Ball ball) {}
+}
+================= ASK =================
+package live.krikbuzz.app.ai;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/matches/{id}/ask")
+public class AskController {
+    private final AskService ask;
+    public AskController(AskService ask) { this.ask = ask; }
+    @PostMapping public Answer answer(@PathVariable String id, @Valid @RequestBody AskRequest request) {
+        return new Answer(ask.answer(id, request.question()));
+    }
+    public record AskRequest(@NotBlank @Size(min = 1, max = 500) String question) {}
+    public record Answer(String answer) {}
+}
+================= CHAT =================
+package live.krikbuzz.app.chat;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/matches/{id}/chat")
+public class ChatController {
+    private final ChatService chat;
+    public ChatController(ChatService chat) { this.chat = chat; }
+    @PostMapping public ChatMessage send(@PathVariable String id, @Valid @RequestBody ChatRequest request,
+                                         @AuthenticationPrincipal Jwt jwt) {
+        return chat.send(id, UUID.fromString(jwt.getSubject()), request.text());
+    }
+    public record ChatRequest(@NotBlank @Size(min = 1, max = 300) String text) {}
+}
+================= GAME =================
+package live.krikbuzz.app.game;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/matches/{id}")
+public class GameController {
+    private final GameService game;
+    public GameController(GameService game) { this.game = game; }
+
+    @PostMapping("/predictions")
+    public GameService.PredictionReceipt predict(@PathVariable String id, @Valid @RequestBody PredictionRequest request,
+                                                   @AuthenticationPrincipal Jwt jwt) {
+        return game.predict(id, UUID.fromString(jwt.getSubject()), request.innings(), request.over(), request.bucket());
+    }
+
+    @GetMapping("/leaderboard")
+    public Leaderboard leaderboard(@PathVariable String id) {
+        return new Leaderboard(game.leaderboard(id));
+    }
+
+    public record PredictionRequest(@Min(1) @Max(2) int innings, @Min(1) @Max(20) int over,
+                                    @NotBlank @Pattern(regexp = "0-5|6-10|11\\+") String bucket) {}
+    public record Leaderboard(java.util.List<GameService.LeaderboardEntry> entries) {}
+}
+================= HEALTH =================
+package live.krikbuzz.app;
+
+import java.util.Map;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class ApiHealthController {
+    @GetMapping("/api/health") public Map<String, String> health() { return Map.of("status", "ok"); }
+}

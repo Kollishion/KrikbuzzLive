@@ -1,0 +1,14 @@
+app\src\main\java\live\krikbuzz\app\ai\AskController.java:13:@RequestMapping("/api/matches/{id}/ask")
+app\src\main\java\live\krikbuzz\app\ai\AskController.java:17:    @PostMapping public Answer answer(@PathVariable String id, @Valid @RequestBody AskRequest request) {
+app\src\main\java\live\krikbuzz\app\ApiHealthController.java:9:    @GetMapping("/api/health") public Map<String, String> health() { return Map.of("status", "ok"); }
+app\src\main\java\live\krikbuzz\app\chat\ChatController.java:16:@RequestMapping("/api/matches/{id}/chat")
+app\src\main\java\live\krikbuzz\app\chat\ChatController.java:20:    @PostMapping public ChatMessage send(@PathVariable String id, @Valid @RequestBody ChatRequest request,
+app\src\main\java\live\krikbuzz\app\game\GameController.java:19:@RequestMapping("/api/matches/{id}")
+app\src\main\java\live\krikbuzz\app\game\GameController.java:24:    @PostMapping("/predictions")
+app\src\main\java\live\krikbuzz\app\game\GameController.java:30:    @GetMapping("/leaderboard")
+auth-service\src\main\java\live\krikbuzz\auth\AuthController.java:15:    @PostMapping("/api/auth/signup") public AuthService.AuthResponse signup(@Valid @RequestBody SignupRequest request) { return auth.signup(request.email(), request.password(), request.name()); }
+auth-service\src\main\java\live\krikbuzz\auth\AuthController.java:16:    @PostMapping("/api/auth/login") public AuthService.AuthResponse login(@Valid @RequestBody LoginRequest request) { return auth.login(request.email(), request.password()); }
+match-service\src\main\java\live\krikbuzz\match\MatchController.java:17:@RequestMapping("/api/matches")
+match-service\src\main\java\live\krikbuzz\match\MatchController.java:21:    @GetMapping public List<?> matches() { return service.matches(); }
+match-service\src\main\java\live\krikbuzz\match\MatchController.java:22:    @GetMapping("/{id}/balls") public BallsResponse balls(@PathVariable String id, @RequestParam(defaultValue = "0") long since) {
+match-service\src\main\java\live\krikbuzz\match\MatchController.java:28:    @PostMapping("/{id}/simulate")

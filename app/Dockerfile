@@ -6,14 +6,12 @@ COPY auth-service/pom.xml auth-service/pom.xml
 COPY match-service/pom.xml match-service/pom.xml
 COPY realtime-service/pom.xml realtime-service/pom.xml
 COPY app/pom.xml app/pom.xml
-RUN mvn -q -pl app -am dependency:go-offline
 COPY common/src common/src
 COPY auth-service/src auth-service/src
 COPY match-service/src match-service/src
 COPY realtime-service/src realtime-service/src
 COPY app/src app/src
-RUN mvn -q -pl app -am package -DskipTests
-RUN mvn -q -f app/pom.xml package -DskipTests org.springframework.boot:spring-boot-maven-plugin:3.5.16:repackage
+RUN mvn -B -ntp -q -pl app -am package -DskipTests
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

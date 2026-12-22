@@ -1,0 +1,29 @@
+meta {
+  name: Simulate Match
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/matches/{{matchId}}/simulate
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "action": "NEXT_BALL"
+  }
+}
+
+assert {
+  res.status: 200
+}

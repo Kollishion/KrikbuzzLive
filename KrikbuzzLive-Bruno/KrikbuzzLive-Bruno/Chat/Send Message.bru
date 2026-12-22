@@ -1,0 +1,29 @@
+meta {
+  name: Send Chat Message
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/matches/{{matchId}}/chat
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "text": "Hello everyone!"
+  }
+}
+
+assert {
+  res.status: 200
+}

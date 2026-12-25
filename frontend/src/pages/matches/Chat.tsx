@@ -88,7 +88,7 @@ export default function Chat({
         </button>
       </header>
 
-      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+      <div role="log" className="flex-1 space-y-4 overflow-y-auto p-4">
         {messages.length === 0 ? (
           <div className="flex h-full items-center justify-center text-center text-sm text-zinc-500">
             No messages yet. Start the conversation!
@@ -109,7 +109,7 @@ export default function Chat({
                 </time>
               </div>
 
-              <p className="break-words rounded-lg bg-white/5 px-3 py-2 text-sm text-zinc-200">
+              <p className="wrap-break-word rounded-lg bg-white/5 px-3 py-2 text-sm text-zinc-200">
                 {message.text}
               </p>
             </article>
@@ -127,10 +127,11 @@ export default function Chat({
         <div className="flex items-center gap-2">
           <input
             value={text}
+            aria-label="Chat message"
             onChange={(event) => setText(event.target.value)}
             maxLength={300}
             placeholder="Send a message..."
-            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-red-400/50"
+            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-sm outline-none placeholder:text-zinc-600 focus:border-red-400/50"
           />
 
           <button

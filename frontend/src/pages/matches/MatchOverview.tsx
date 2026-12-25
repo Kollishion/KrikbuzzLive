@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useOutletContext, useParams } from "react-router-dom";
 import {
   Activity,
   RefreshCw,
@@ -15,7 +15,9 @@ import type { Match, Ball } from "../../types/match.types";
 
 export default function MatchOverview() {
   const { matchId } = useParams<{ matchId: string }>();
-
+  const { latestBall: liveBall } = useOutletContext<{
+    latestBall: Ball | null;
+  }>();
   const [match, setMatch] = useState<Match | null>(null);
   const [balls, setBalls] = useState<Ball[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,7 +65,15 @@ export default function MatchOverview() {
 
   const latestBall = balls[balls.length - 1];
   const score = latestBall?.score;
+  useEffect(() => {
+    if (!liveBall || liveBall.matchId !== matchId) return;
 
+    setBalls((previous) =>
+      liveBall.seq > (previous[previous.length - 1]?.seq ?? 0)
+        ? [...previous, liveBall]
+        : previous,
+    );
+  }, [liveBall, matchId]);
   if (loading) {
     return (
       <div className="animate-pulse space-y-5">

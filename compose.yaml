@@ -39,6 +39,10 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_NAME: ${ADMIN_NAME:-Krikbuzz Admin}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_API_URL: ${LLM_API_URL:-https://openrouter.ai/api/v1/chat/completions}
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-4o-mini}
+      LLM_MODERATION_TIMEOUT_MS: ${LLM_MODERATION_TIMEOUT_MS:-1500}
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=45 -XX:InitialRAMPercentage=15 -XX:MaxMetaspaceSize=112m -XX:+UseSerialGC -Xss512k -XX:+ExitOnOutOfMemoryError
     depends_on:
       postgres:

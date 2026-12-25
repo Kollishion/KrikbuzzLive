@@ -28,7 +28,6 @@ public class ChatService {
         this.jdbc = jdbc; this.users = users; this.limiter = limiter; this.moderator = moderator; this.redis = redis; this.mapper = mapper;
     }
 
-    @Transactional
     public ChatMessage send(String matchId, UUID userId, String text) {
         User user = users.findById(userId).orElseThrow(() -> new ChatException(401, "unauthorized", "Account no longer exists"));
         try { jdbc.queryForObject("SELECT match_id FROM match_state WHERE match_id=?", String.class, matchId); }
@@ -38,14 +37,9 @@ public class ChatService {
         ChatMessage message = new ChatMessage(UUID.randomUUID().toString(), "chat", matchId, userId.toString(), user.getName(), text, Instant.now());
         jdbc.update("INSERT INTO chat_messages(id,match_id,user_id,user_name,text,created_at) VALUES(?,?,?,?,?,?)",
                 UUID.fromString(message.id()), matchId, userId, user.getName(), text, Timestamp.from(message.createdAt()));
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() {
-                    try { redis.convertAndSend("match:" + matchId, mapper.writeValueAsString(message)); }
-                    catch (Exception exception) { System.getLogger(ChatService.class.getName()).log(System.Logger.Level.ERROR, "Could not publish stored chat message", exception); }
-                }
-            });
-        }
+
+        try { redis.convertAndSend("match:" + matchId, mapper.writeValueAsString(message)); }
+        catch (Exception exception) { System.getLogger(ChatService.class.getName()).log(System.Logger.Level.ERROR, "Could not publish stored chat message", exception); }
         return message;
     }
 }

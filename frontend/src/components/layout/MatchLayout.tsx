@@ -1,6 +1,7 @@
 import { Outlet, useParams, Link } from "react-router-dom";
 import { Radio, ChevronRight, CircleDot } from "lucide-react";
 import { useMatchSocket } from "../../hooks/useMatchSocket";
+import VoiceCommentary from "../../pages/matches/VoiceCommentary.tsx";
 import Chat from "../../pages/matches/Chat";
 type MatchLayoutProps = {
   chatOpen: boolean;
@@ -12,7 +13,7 @@ export default function MatchLayout({
   onCloseChat,
 }: MatchLayoutProps) {
   const { matchId } = useParams();
-  const { status, messages, addMessage } = useMatchSocket(matchId);
+  const { status, latestBall, messages, addMessage } = useMatchSocket(matchId);
   return (
     <div className="min-h-screen bg-[#090B10] text-white">
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
@@ -84,7 +85,7 @@ export default function MatchLayout({
               Every ball. Every moment. All in real time.
             </p>
           </div>
-
+          <VoiceCommentary />
           <div className="flex items-center gap-2 self-start rounded-lg border border-white/[0.07] bg-white/2.5 px-3 py-2 sm:self-auto">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
               Match ID
@@ -94,7 +95,7 @@ export default function MatchLayout({
         </div>
 
         <section className="min-h-100">
-          <Outlet />
+          <Outlet context={{ latestBall }}/>
         </section>
       </main>
 

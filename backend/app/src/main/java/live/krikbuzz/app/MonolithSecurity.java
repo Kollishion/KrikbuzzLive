@@ -20,38 +20,76 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 
 @Configuration
 public class MonolithSecurity {
-    @Bean KeyPair signingPair() { return JwtKeys.generate(); }
-    @Bean RSAKey signingKey(KeyPair pair) { return JwtKeys.from(pair); }
-    @Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
-    @Bean SecurityFilterChain applicationSecurity(HttpSecurity http, Converter<Jwt, JwtAuthenticationToken> roleConverter) throws Exception {
-        return http.csrf(csrf -> csrf.disable())
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/health", "/api/auth/signup", "/api/auth/login", "/ws", "/ws/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/matches/**").permitAll()
-                        .anyRequest().authenticated())
-                .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(roleConverter)))
-                .exceptionHandling(errors -> errors
-                        .authenticationEntryPoint((request, response, exception) -> {
-                            response.setStatus(401); response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            response.getWriter().write("{\"error\":{\"code\":\"unauthorized\",\"message\":\"Authentication required\"}}");
-                        })
-                        .accessDeniedHandler((request, response, exception) -> {
-                            response.setStatus(403); response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            response.getWriter().write("{\"error\":{\"code\":\"forbidden\",\"message\":\"Admin role required\"}}");
-                        })).build();
-    }
+	@Bean KeyPair signingPair() { return JwtKeys.generate(); }
+	@Bean RSAKey signingKey(KeyPair pair) { return JwtKeys.from(pair); }
+	@Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
+	@Bean SecurityFilterChain applicationSecurity(HttpSecurity http, Converter<Jwt, JwtAuthenticationToken> roleConverter) throws Exception {
+	return http.csrf(csrf -> csrf.disable())
+		.authorizeHttpRequests(auth -> auth
+				.requestMatchers("/api/health", "/api/auth/signup", "/api/auth/login", "/ws", "/ws/**").permitAll()
+				.requestMatchers(HttpMethod.GET, "/api/matches/**").permitAll()
+				.anyRequest().authenticated())
+		.oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(roleConverter)))
+		.exceptionHandling(errors -> errors
+				.authenticationEntryPoint((request, response, exception) -> {
+					response.setStatus(401); response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+					response.getWriter().write("{\"error\":{\"code\":\"unauthorized\",\"message\":\"Authentication required\"}}");
+				})
+				.accessDeniedHandler((request, response, exception) -> {
+					response.setStatus(403); response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+					response.getWriter().write("{\"error\":{\"code\":\"forbidden\",\"message\":\"Admin role required\"}}");
+				})).build();
+	}
 
-    @Bean JwtDecoder jwtDecoder(KeyPair signingPair) throws Exception { return NimbusJwtDecoder.withPublicKey(JwtKeys.from(signingPair).toRSAPublicKey()).build(); }
+	@Bean
+	JwtDecoder jwtDecoder(
+			KeyPair signingPair,
+			JwtRevocationService revocations
+			) throws Exception {
 
-    @Bean Converter<Jwt, JwtAuthenticationToken> roleConverter() {
-        return jwt -> {
-            List<String> roles = jwt.getClaimAsStringList("roles");
-            Collection<SimpleGrantedAuthority> authorities = roles == null ? List.of() : roles.stream()
-                    .map(role -> new SimpleGrantedAuthority("ROLE_" + role.toUpperCase(Locale.ROOT))).toList();
-            return new JwtAuthenticationToken(jwt, authorities);
-        };
-    }
+		NimbusJwtDecoder decoder = NimbusJwtDecoder
+			.withPublicKey(JwtKeys.from(signingPair).toRSAPublicKey())
+			.build();
+
+		OAuth2TokenValidator<Jwt> validator = jwt -> {
+			OAuth2TokenValidatorResult standard =
+				JwtValidators.createDefault().validate(jwt);
+
+			if (standard.hasErrors()) {
+				return standard;
+			}
+
+			if (revocations.isRevoked(jwt.getId())) {
+				return OAuth2TokenValidatorResult.failure(
+						new OAuth2Error(
+							"invalid_token",
+							"Token has been revoked",
+							null
+							)
+						);
+			}
+
+			return OAuth2TokenValidatorResult.success();
+		};
+
+		decoder.setJwtValidator(validator);
+
+		return decoder;
+			} 
+
+	@Bean Converter<Jwt, JwtAuthenticationToken> roleConverter() {
+	return jwt -> {
+		List<String> roles = jwt.getClaimAsStringList("roles");
+		Collection<SimpleGrantedAuthority> authorities = roles == null ? List.of() : roles.stream()
+			.map(role -> new SimpleGrantedAuthority("ROLE_" + role.toUpperCase(Locale.ROOT))).toList();
+		return new JwtAuthenticationToken(jwt, authorities);
+	};
+	}
 }

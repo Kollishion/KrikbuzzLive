@@ -1,39 +1,41 @@
-import axios from 'axios'
-
-const API_URL = 'http://localhost:8080/api/auth'
+import client from './client'
 
 export type AuthUser = {
-	name: string
-	email: string
+  name: string
+  email: string
 }
 
 export type AuthResponse = {
-	token: string
-	user: AuthUser
+  token: string
+  user: AuthUser
 }
 
 export const loginUser = async (
-	email: string,
-	password: string
+  email: string,
+  password: string
 ): Promise<AuthResponse> => {
-	const { data } = await axios.post<AuthResponse>(`${API_URL}/login`, {
-		email,
-		password,
-	})
+  const { data } = await client.post<AuthResponse>('/auth/login', {
+    email,
+    password,
+  })
 
-	return data
+  return data
 }
 
 export const signupUser = async (
-	name: string,
-	email: string,
-	password: string
+  name: string,
+  email: string,
+  password: string
 ): Promise<AuthResponse> => {
-	const { data } = await axios.post<AuthResponse>(`${API_URL}/signup`, {
-		name,
-		email,
-		password,
-	})
+  const { data } = await client.post<AuthResponse>('/auth/signup', {
+    name,
+    email,
+    password,
+  })
 
-	return data
+  return data
+}
+
+export const logoutUser = async (): Promise<void> => {
+  await client.post('/auth/logout')
 }

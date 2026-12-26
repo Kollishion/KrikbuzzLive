@@ -19,7 +19,7 @@ public class ChatModerator {
   private final String apiKey;
   private final String endpoint;
   private final String model;
-  private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(1500)).build();
+  private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(5000)).build();
 
   private final Duration timeout;
 

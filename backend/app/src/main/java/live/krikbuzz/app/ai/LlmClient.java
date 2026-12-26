@@ -18,7 +18,7 @@ public class LlmClient {
     private final String apiKey;
     private final String endpoint;
     private final String model;
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(1500)).build();
+    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(5000)).build();
 
     public LlmClient(ObjectMapper mapper, @Value("${LLM_API_KEY:}") String apiKey,
                      @Value("${LLM_API_URL:https://openrouter.ai/api/v1/chat/completions}") String endpoint,
@@ -31,7 +31,7 @@ public class LlmClient {
         try {
             String body = mapper.writeValueAsString(Map.of("model", model, "temperature", 0,
                     "messages", List.of(Map.of("role", "system", "content", systemPrompt), Map.of("role", "user", "content", userPrompt))));
-            HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint)).timeout(Duration.ofMillis(1500))
+            HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint)).timeout(Duration.ofMillis(5000))
                     .header("Authorization", "Bearer " + apiKey).header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(body)).build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());

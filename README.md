@@ -1,52 +1,61 @@
 # Krikbuzz Live
 
-The official product requirements are in [PROBLEM.md](PROBLEM.md). The backend runs as one modular Spring Boot process. Auth, match persistence, and realtime delivery stay in separate Java modules; Nginx is the public local reverse proxy.
+A real-time cricket match centre: live ball-by-ball scores, over predictions and a leaderboard, AI-moderated fan chat, and "Ask the match".
 
-```mermaid
-flowchart LR
-  Browser --> Nginx
-  Nginx --> App[Spring Boot modular app]
-  App --> Auth[Auth module]
-  App --> Match[Match module and transactional outbox]
-  App --> Realtime[WebSocket module]
-  App --> Postgres[(PostgreSQL)]
-  App --> Redis[(Redis pub/sub)]
-  Match -->|outbox event| Redis
-  Redis --> Realtime
-```
+- **App:** https://krikbuzz-live-orpin-psi.vercel.app/ 
+- **API health:** https://krikbuzzlive-ou84.onrender.com/api/health
+
+Built with React and TypeScript (Vite), Spring Boot (Java 21), PostgreSQL, Redis and Groq. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 
 ## Run locally
 
-Requirements: Docker Compose, Java 21, Maven 3.9+, and Node.js 20+ for the load check.
+Requirements: Docker Compose and Node.js 22+. Java 21 and Maven 3.9+ are needed to run the backend tests.
+
+Copy `.env.example` to `.env` and fill in the values. Then start the backend:
 
 ```sh
-docker compose up --build
+docker compose up -d --build
 curl http://localhost:8080/api/health
-node scripts/realtime-load.mjs
 ```
 
-The simulator starts for match `demo` and emits a ball every two seconds (the maximum accepted interval is three seconds). The Node load script defaults to 50 WebSocket clients, 10 balls, and random disconnects; set `BALLS=100` for a longer run. To stop the stack, run `docker compose down`.
+Start the frontend:
 
-The public contract in PROBLEM.md remains the target: health, signup/login, match list and ball history, `/ws`, predictions, leaderboard, chat, Ask, and admin-only simulation. Internal Spring Actuator endpoints are disabled. PostgreSQL and Redis are only reachable on the Compose network.
+```sh
+cd frontend
+npm install
+npm run dev
+```
 
-## Runtime and memory
+Open http://localhost:5173. The demo match has the id `demo`. Set `SIMULATOR_ENABLED=true` and `SIMULATOR_INTERVAL_MS=2000` for a live feed. Stop the backend with `docker compose down`.
 
-Compose runs one application process, PostgreSQL, Redis, and Nginx. The app container is capped at 512 MB and uses a small JVM heap/metaspace configuration. There is no Kafka, DLQ, or gateway. Each ball and outbox row commit together. The relay atomically deduplicates and publishes the ball payload to `match:<id>` through Redis, then marks the outbox row sent. Reconnect replay reads directly from the match module and PostgreSQL.
+## Deployment
 
-For Render, deploy the `app/Dockerfile` as one free web service and provide `DB_URL` (JDBC URL with `currentSchema=match_data`), `DB_USERNAME`, `DB_PASSWORD`, and `REDIS_URL`. Render provides TLS at its edge; do not expose PostgreSQL or Redis publicly. Free Render web services can spin down after idle, Free Postgres expires after 30 days, and Free Key Value is in-memory with 25 MB and 50 connections; those limits suit a demo, not durable production use. See [Render free plan limits](https://render.com/docs/free).
+The backend runs on Render (Docker, root directory `backend`, Dockerfile `app/Dockerfile`) and the frontend on Vercel (root directory `frontend`).
+
+| Where | Variables |
+|---|---|
+| Render | `PORT`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_URL`, `JWT_PRIVATE_KEY`, `CORS_ALLOWED_ORIGINS`, `LLM_API_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_MODERATION_TIMEOUT_MS`, `SIMULATOR_ENABLED`, `SIMULATOR_INTERVAL_MS`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` |
+| Vercel | `VITE_API_BASE_URL` (the Render URL ending in `/api`) |
+
+`DB_URL` is a JDBC URL ending in `?currentSchema=match_data`.
+
+Free-tier limits: the backend sleeps when idle, the database expires after 30 days, and Redis data is not persisted.
 
 ## Tests
 
-Run the Maven reactor:
-
 ```sh
+cd backend
 mvn verify
 ```
 
-The module tests cover auth contract and roles, ball persistence and replay, simulator locking, Redis outbox publication, WebSocket reconnect ordering, and the single-app health/auth contract. The end-to-end 50-client test is `node scripts/realtime-load.mjs` and needs the Compose stack running.
+Load check with 50 WebSocket clients, against the local Docker stack:
 
-## Required walkthrough topics
+```sh
+node backend/scripts/realtime-load.mjs
+```
 
-- Reconnects include the last sequence; the socket handler loads later persisted balls before delivering buffered live events.
-- Ask and commentary must use structured match data and validate generated output before publication.
-- The current load test measures 50 local clients. Performance at 100,000 fans remains an estimate: outbound bandwidth, socket memory/file descriptors, reconnect reads, chat traffic, and Redis fan-out would need measurement at that scale.
+## Limitations
+
+- Reconnecting clients send their last sequence number and receive missed balls before live ones.
+- AI commentary is used for wickets only; other balls use templates.
+- The 50-client target has been measured locally only, not on the live deployment.

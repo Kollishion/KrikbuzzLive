@@ -1,0 +1,31 @@
+meta {
+  name: Submit Prediction
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/matches/{{matchId}}/predictions
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "innings": 1,
+    "over": 1,
+    "bucket": "0-5"
+  }
+}
+
+assert {
+  res.status: 200
+}

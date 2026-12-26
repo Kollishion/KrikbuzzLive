@@ -1,0 +1,15 @@
+meta {
+  name: Get Balls
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/matches/{{matchId}}/balls?since={{since}}
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: 200
+}

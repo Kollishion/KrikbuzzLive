@@ -1,0 +1,26 @@
+server:
+  port: ${SERVER_PORT:8083}
+spring:
+  application:
+    name: realtime-service
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:19092}
+    consumer:
+      group-id: realtime-hub
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+    listener:
+      ack-mode: record
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/.well-known/jwks.json}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+match:
+  events:
+    topic: ${MATCH_EVENTS_TOPIC:match.events.v1}

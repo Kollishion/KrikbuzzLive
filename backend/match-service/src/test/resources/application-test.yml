@@ -1,0 +1,14 @@
+spring:
+  flyway:
+    locations: classpath:db/match-migration
+    schemas: PUBLIC
+    default-schema: PUBLIC
+  datasource:
+    url: jdbc:h2:mem:match-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+simulator:
+  enabled: false
+outbox:
+  relay:
+    enabled: false

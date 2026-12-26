@@ -1,0 +1,20 @@
+:root {
+  /* Colors */
+  --color-bg: #090B10;
+  --color-surface: #11151D;
+  --color-primary: #EF4444;
+  --color-primary-hover: #DC2626;
+  --color-text: #FFFFFF;
+  --color-muted: #92929B;
+  --color-border: #29212A;
+
+  /* Typography */
+  --font-body: 'Open Sans', sans-serif;
+  --font-display: 'Oswald', sans-serif;
+
+  /* Font weights */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+}

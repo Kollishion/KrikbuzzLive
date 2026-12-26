@@ -1,0 +1,43 @@
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+compression:
+  enabled: true
+  min-response-size: 1024
+  mime-types: application/json
+spring:
+  application:
+    name: krikbuzz-live
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/krikbuzz?currentSchema=match_data}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:local_postgres_password}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: auth
+  sql:
+    init:
+      mode: never
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      url: ${REDIS_URL:redis://localhost:6379}
+management:
+  endpoints:
+    enabled-by-default: false
+simulator:
+  enabled: ${SIMULATOR_ENABLED:true}
+  interval-ms: ${SIMULATOR_INTERVAL_MS:2000}
+outbox:
+  relay:
+    enabled: true
+app:
+  database:
+    schema: ${DB_SCHEMA:match_data}
+realtime:
+  redis:
+    enabled: true

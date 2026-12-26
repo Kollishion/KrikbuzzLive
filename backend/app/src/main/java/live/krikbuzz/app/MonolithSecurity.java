@@ -44,12 +44,12 @@ CorsConfigurationSource corsConfigurationSource(
 
 @Configuration
 public class MonolithSecurity {
-	@Bean KeyPair signingPair() { return JwtKeys.generate(); }
+	@Bean KeyPair signingPair(@Value("${JWT_PRIVATE_KEY:}") String privateKey) { return JwtKeys.load(privateKey); }
 	@Bean RSAKey signingKey(KeyPair pair) { return JwtKeys.from(pair); }
 	@Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
 	@Bean SecurityFilterChain applicationSecurity(HttpSecurity http, Converter<Jwt, JwtAuthenticationToken> roleConverter) throws Exception {
-        return http.csrf(csrf -> csrf.disable())
-                .cors(org.springframework.security.config.Customizer.withDefaults())	
+	return http.csrf(csrf -> csrf.disable())
+		.cors(org.springframework.security.config.Customizer.withDefaults())	
 		.authorizeHttpRequests(auth -> auth
 				.requestMatchers("/api/health", "/api/auth/signup", "/api/auth/login", "/ws", "/ws/**").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/matches/**").permitAll()

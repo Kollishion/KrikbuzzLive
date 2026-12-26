@@ -24,4 +24,18 @@ public final class JwtKeys {
             throw new IllegalStateException("Unable to create RSA signing key", e);
         }
     }
+
+    public static KeyPair load(String base64PrivateKey) {
+        if (base64PrivateKey.isBlank()) return generate();
+        try {
+            var factory = java.security.KeyFactory.getInstance("RSA");
+            var spec = new java.security.spec.PKCS8EncodedKeySpec(java.util.Base64.getDecoder().decode(base64PrivateKey.strip()));
+            var privateKey = (java.security.interfaces.RSAPrivateCrtKey) factory.generatePrivate(spec);
+            var publicKey = factory.generatePublic(new java.security.spec.RSAPublicKeySpec(
+                    privateKey.getModulus(), privateKey.getPublicExponent()));
+            return new KeyPair(publicKey, privateKey);
+        } catch (Exception e) {
+            throw new IllegalStateException("Invalid JWT_PRIVATE_KEY", e);
+        }
+    }
 }

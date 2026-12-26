@@ -24,6 +24,23 @@ import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+@Bean
+CorsConfigurationSource corsConfigurationSource(
+		@Value("${CORS_ALLOWED_ORIGINS:http://localhost:5173}") String origins) {
+		CorsConfiguration config = new CorsConfiguration();
+		config.setAllowedOrigins(List.of(origins.split(",")));
+		config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+		config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+
+		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+		source.registerCorsConfiguration("/**", config);
+		return source;
+		}
 
 @Configuration
 public class MonolithSecurity {
@@ -31,7 +48,8 @@ public class MonolithSecurity {
 	@Bean RSAKey signingKey(KeyPair pair) { return JwtKeys.from(pair); }
 	@Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
 	@Bean SecurityFilterChain applicationSecurity(HttpSecurity http, Converter<Jwt, JwtAuthenticationToken> roleConverter) throws Exception {
-	return http.csrf(csrf -> csrf.disable())
+        return http.csrf(csrf -> csrf.disable())
+                .cors(org.springframework.security.config.Customizer.withDefaults())	
 		.authorizeHttpRequests(auth -> auth
 				.requestMatchers("/api/health", "/api/auth/signup", "/api/auth/login", "/ws", "/ws/**").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/matches/**").permitAll()

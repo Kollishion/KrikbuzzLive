@@ -85,7 +85,7 @@ export default function MatchLayout({
               Every ball. Every moment. All in real time.
             </p>
           </div>
-          <VoiceCommentary />
+          <VoiceCommentary ball={latestBall} />
           <div className="flex items-center gap-2 self-start rounded-lg border border-white/[0.07] bg-white/2.5 px-3 py-2 sm:self-auto">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
               Match ID
@@ -95,7 +95,7 @@ export default function MatchLayout({
         </div>
 
         <section className="min-h-100">
-          <Outlet context={{ latestBall }}/>
+          <Outlet context={{ latestBall }} />
         </section>
       </main>
 

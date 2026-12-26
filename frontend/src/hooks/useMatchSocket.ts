@@ -27,25 +27,26 @@ export function useMatchSocket(matchId: string | undefined) {
     let socket: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout>;
     let reconnectAttempts = 0;
-
+    lastSeq.current = 0;
     const connect = async () => {
       setStatus("connecting");
 
-      try {
-        const balls = await getMatchBalls(matchId, 0);
+      if (lastSeq.current === 0) {
+        try {
+          const balls = await getMatchBalls(matchId, 0);
 
-        if (!active) return;
+          if (!active) return;
 
-        if (balls.length > 0) {
-          const latest = balls.reduce((a, b) => (a.seq > b.seq ? a : b));
+          if (balls.length > 0) {
+            const latest = balls.reduce((a, b) => (a.seq > b.seq ? a : b));
 
-          lastSeq.current = latest.seq;
-          setLatestBall(latest);
+            lastSeq.current = latest.seq;
+            setLatestBall(latest);
+          }
+        } catch (error) {
+          console.error("Could not initialise match sequence:", error);
         }
-      } catch (error) {
-        console.error("Could not initialise match sequence:", error);
       }
-
       if (!active) return;
 
       const apiBase =

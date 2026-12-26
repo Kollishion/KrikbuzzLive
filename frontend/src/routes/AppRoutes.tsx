@@ -13,6 +13,7 @@ import Leaderboard from "../pages/matches/Leaderboard";
 import AskMatch from "../pages/matches/AskMatch";
 
 import NotFound from "../pages/NotFound";
+import LandingPage from "../pages/landing/LandingPage";
 
 type AppRoutesProps = {
   chatOpen: boolean;
@@ -22,6 +23,7 @@ type AppRoutesProps = {
 export default function AppRoutes({ chatOpen, onCloseChat }: AppRoutesProps) {
   return (
     <Routes>
+      <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
 

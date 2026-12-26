@@ -53,8 +53,10 @@ public class CommentaryService implements RealtimeEventObserver {
             String matchId = ball.path("matchId").asText();
             long seq = ball.path("seq").asLong(-1);
             if (matchId.isBlank() || seq < 0 || alreadyGenerated(matchId, seq)) return;
-            String candidate = useLlm ? llm.complete("Write one concise cricket commentary line using only the supplied JSON. Do not add names or numbers.", payload)
-                    .orElseGet(() -> fallback(ball)) : fallback(ball);
+            String candidate = useLlm && isWicket(ball) && withinDailyCap()
+                    ? llm.complete("Write one concise cricket commentary line using only the supplied JSON. Do not add names or numbers.", payload)
+                            .orElseGet(() -> fallback(ball))
+                    : fallback(ball);
             String text = grounded(candidate, payload) ? candidate.replaceAll("\\s+", " ").strip() : fallback(ball);
             jdbc.update("INSERT INTO ai_commentary(match_id,seq,text,created_at) VALUES(?,?,?,?)", matchId, seq, text, Timestamp.from(Instant.now()));
             var event = mapper.createObjectNode().put("type", "commentary").put("ballSeq", seq).put("text", text);
@@ -98,9 +100,27 @@ public class CommentaryService implements RealtimeEventObserver {
                 "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty");
         return values.indexOf(word);
     }
+    private static boolean isWicket(JsonNode ball) {
+        return ball.hasNonNull("wicket");
+    }
+
+    private boolean withinDailyCap() {
+        String key = "llm:commentary:" + java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        Long used = redis.opsForValue().increment(key);
+        if (used != null && used == 1) redis.expire(key, java.time.Duration.ofDays(2));
+        return used != null && used <= 200;
+    }
 
     private static String fallback(JsonNode ball) {
-        int runs = ball.path("totalRuns").asInt();
-        return "Ball " + ball.path("over").asInt() + "." + ball.path("ball").asInt() + ": " + runs + (runs == 1 ? " run" : " runs") + " added.";
+        String striker = ball.path("striker").asText();
+        String bowler = ball.path("bowler").asText();
+        if (isWicket(ball)) return "OUT! " + bowler + " strikes and the batting side loses a wicket.";
+        int bat = ball.path("runsOffBat").asInt();
+        int total = ball.path("totalRuns").asInt();
+        if (bat == 6) return "SIX! " + striker + " sends " + bowler + " over the rope.";
+        if (bat == 4) return "FOUR! " + striker + " finds the boundary off " + bowler + ".";
+        if (total == 0) return "Dot ball. " + bowler + " keeps " + striker + " quiet.";
+        if (bat == 0) return "Extras added off " + bowler + "'s delivery.";
+        return striker + " picks up " + total + (total == 1 ? " run" : " runs") + " off " + bowler + ".";
     }
 }
